@@ -51,8 +51,19 @@ class KataKunciSeeder extends Seeder
             'Biaya Kuliah',
             'Beasiswa',
             'Praktikum',
+            'Laboratorium',
+            'Kerja Praktik',
             'Magang MBKM',
             'Fasilitas Kampus',
+            'Fasilitas',
+            'Prestasi & Lomba',
+            'Sistem Informasi',
+            'Perpustakaan',
+            'Pusat Bahasa',
+            'Layanan Kesehatan',
+            'E-Learning',
+            'Kewirausahaan',
+            'Karir & Alumni',
         ];
 
         $keywords = array_values(array_unique(array_merge($facultyKeywords, $generalKeywords)));

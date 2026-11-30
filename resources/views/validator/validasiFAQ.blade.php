@@ -359,43 +359,7 @@
                     </div>
 
                     <!-- Pagination Footer -->
-                    @if($queueItems->hasPages())
-                        <div class="pagination-bar">
-                            <span>
-                                Menampilkan {{ $queueItems->firstItem() }}–{{ $queueItems->lastItem() }}
-                                dari {{ $queueItems->total() }} FAQ &middot; {{ $queueItems->perPage() }} FAQ per halaman
-                            </span>
-                            <div class="d-flex gap-1 align-items-center">
-                                <a href="{{ $queueItems->previousPageUrl() ?? '#' }}"
-                                   class="page-btn {{ $queueItems->onFirstPage() ? 'disabled' : '' }}">
-                                    <i class="bi bi-chevron-left"></i>
-                                </a>
-
-                                @for($p = 1; $p <= $queueItems->lastPage(); $p++)
-                                    <a href="{{ $queueItems->url($p) }}"
-                                       class="page-btn {{ $queueItems->currentPage() === $p ? 'active' : '' }}">
-                                        {{ $p }}
-                                    </a>
-                                @endfor
-
-                                <a href="{{ $queueItems->nextPageUrl() ?? '#' }}"
-                                   class="page-btn {{ !$queueItems->hasMorePages() ? 'disabled' : '' }}">
-                                    <i class="bi bi-chevron-right"></i>
-                                </a>
-                            </div>
-                        </div>
-                    @else
-                        <div class="pagination-bar">
-                            <span>
-                                Menampilkan {{ $queueItems->count() }} dari {{ $queueItems->total() }} FAQ &middot; 6 FAQ per halaman
-                            </span>
-                            <div class="d-flex gap-1 align-items-center">
-                                <span class="page-btn disabled"><i class="bi bi-chevron-left"></i></span>
-                                <span class="page-btn active">1</span>
-                                <span class="page-btn disabled"><i class="bi bi-chevron-right"></i></span>
-                            </div>
-                        </div>
-                    @endif
+                    @include('partials.pagination-bar', ['paginator' => $queueItems, 'itemLabel' => 'FAQ', 'showSinglePageControls' => true])
                 </form>
 
             </div><!-- /.table-card -->

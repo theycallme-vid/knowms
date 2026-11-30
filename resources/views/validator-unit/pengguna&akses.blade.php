@@ -364,8 +364,9 @@
                     <div class="fs-13 text-muted" id="paginationInfoText">
                         Menampilkan 0 dari 0 pengguna
                     </div>
-                    <div class="d-flex gap-1 align-items-center" id="paginationControls"></div>
+                    <div class="d-flex flex-wrap gap-1 align-items-center" id="paginationControls"></div>
                 </div>
+                @include('partials.compact-pagination-script')
             </div>
 
         </div>
@@ -1293,9 +1294,13 @@
                 ctrlEl.innerHTML = '';
             } else {
                 let html = `<button type="button" class="page-btn ${currentPage <= 1 ? 'disabled' : ''}" ${currentPage <= 1 ? 'disabled' : `onclick="goToPage(${currentPage - 1})"`}><i class="bi bi-chevron-left"></i></button>`;
-                for (let p = 1; p <= totalPages; p++) {
-                    html += `<button type="button" class="page-btn ${p === currentPage ? 'active' : ''}" onclick="goToPage(${p})">${p}</button>`;
-                }
+                window.kmsBuildPageRange(currentPage, totalPages).forEach(p => {
+                    if (p === '...') {
+                        html += `<span class="page-ellipsis" aria-hidden="true">&hellip;</span>`;
+                    } else {
+                        html += `<button type="button" class="page-btn ${p === currentPage ? 'active' : ''}" onclick="goToPage(${p})">${p}</button>`;
+                    }
+                });
                 html += `<button type="button" class="page-btn ${currentPage >= totalPages ? 'disabled' : ''}" ${currentPage >= totalPages ? 'disabled' : `onclick="goToPage(${currentPage + 1})"`}><i class="bi bi-chevron-right"></i></button>`;
                 ctrlEl.innerHTML = html;
             }

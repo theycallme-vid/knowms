@@ -1,59 +1,121 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
-
 <p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
+  <img src="public/images/logo/Logo-KMS.png" width="320" alt="Logo KnowMS - Knowledge Management System">
 </p>
 
-## About Laravel
+<p align="center">
+  <strong>KnowMS — Knowledge Management System</strong><br>
+  Pusat Pengetahuan &amp; Manajemen FAQ Akademik Terpadu Lintas Direktorat dan Fakultas
+</p>
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+<p align="center">
+  <img src="https://img.shields.io/badge/Laravel-12.x-FF2D20?style=flat-square&logo=laravel&logoColor=white" alt="Laravel 12">
+  <img src="https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP 8.2+">
+  <img src="https://img.shields.io/badge/MySQL-Database-4479A1?style=flat-square&logo=mysql&logoColor=white" alt="MySQL">
+  <img src="https://img.shields.io/badge/Bootstrap-5.3-7952B3?style=flat-square&logo=bootstrap&logoColor=white" alt="Bootstrap 5">
+</p>
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+---
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Tentang KnowMS
 
-## Learning Laravel
+**KnowMS (Knowledge Management System)** adalah sistem manajemen pengetahuan dan pusat informasi FAQ akademik terpadu yang dirancang untuk menjembatani **Direktorat Akademik (Admik)**, seluruh **Unit/Fakultas**, **Mahasiswa**, dan **Pengunjung Umum (Guest)**.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+Sistem ini memastikan setiap informasi akademik—mulai dari KRS, registrasi ulang, cuti kuliah, UKT, praktikum, kerja praktik, hingga tugas akhir dan yudisium—terkelola melalui **alur validasi berjenjang**, **pencatatan versi jawaban**, **rujukan sumber pustaka resmi**, serta **mesin pencarian cerdas** yang akurat dan cepat.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+---
 
-## Laravel Sponsors
+## Fitur Berdasarkan Peran (Role)
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+### 1. Mahasiswa
+- **Portal Masuk Cepat**: Akses menggunakan **Scan QR KTM Digital** (kamera otomatis aktif setelah izin pertama) atau **Input NRP 9 digit** untuk mendeteksi fakultas, angkatan, dan estimasi semester secara otomatis.
+- **Rekomendasi FAQ Personal**: Daftar FAQ terurut otomatis berdasarkan fakultas, angkatan/semester, dan riwayat akses populer.
+- **Pencarian Cerdas (Okapi BM25 + Typo Recovery)**: Mendukung bahasa sehari-hari, singkatan kampus, parafrasa, toleransi salah ketik ringan, serta menjaga makna negasi (`boleh` vs `tidak boleh`, `wajib` vs `tidak wajib`) dan angka (SKS, IPK, semester).
+- **Riwayat Versi Jawaban & Sumber Pustaka**: Mahasiswa dapat melihat riwayat pembaruan jawaban tiap versi serta membuka tautan/dokumen rujukan resmi secara langsung.
+- **Interaksi & Layanan Kontak**: Memberikan feedback (*Ya, membantu* / *Belum*), mengakses **Hubungi Layanan Akademik** (panggilan audio/video Jitsi & hotline), serta proteksi **auto-logout idle timeout** untuk perangkat bersama/kios.
 
-### Premium Partners
+### 2. Tamu / Umum (Guest)
+- **Akses Publik Tanpa Login/NRP**: Masuk langsung dari tombol **Umum** di Portal untuk menelusuri seluruh FAQ yang telah berstatus **Terbit**.
+- **Pencarian & Navigasi Kategori**: Dilengkapi kotak pencarian cerdas, filter kategori (Umum, Akademik, Biaya & Beasiswa, Praktikum, Tugas Akhir), paginasi per 10 pertanyaan, serta tombol melayang **Hubungi Admin**.
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+### 3. Data Entry (Direktorat Akademik & Unit/Fakultas)
+- **Pembuatan & Pembaruan Versi FAQ**: Input FAQ baru maupun pembuatan versi jawaban lanjutan pada FAQ yang sudah berstatus **Terbit**.
+- **Import Massal & Pratinjau Unggahan**: Unggah file `.XLSX`, `.CSV`, atau `.PDF` lengkap dengan tabel pratinjau, pengeditan cepat per baris, serta peringatan kemiripan terhadap FAQ yang sudah ada.
+- **Deteksi Duplikat & Kemiripan Real-Time**: Menampilkan daftar FAQ mirip lintas unit beserta persentase kemiripan dan perbandingan jawaban agar tidak terjadi duplikasi konten.
+- **Pelacakan Pengajuan & Revisi**: Memantau status pengajuan (`Draf`, `Menunggu Validasi Unit`, `Menunggu Validasi Admik`, `Diterima`, `Ditolak`, `Terbit`) serta mengelola **Kata Kunci** dan **Sumber Pustaka**.
 
-## Contributing
+### 4. Validator Unit (Fakultas)
+- **Validasi Berjenjang Tahap 1**: Meninjau, menyetujui (meneruskan ke Validator Admik), atau menolak FAQ yang diajukan Data Entry unitnya beserta catatan revisi.
+- **Pembanding Kemiripan Lintas Unit**: Melihat catatan kemiripan dengan FAQ dari seluruh fakultas/direktorat sebelum mengambil keputusan.
+- **Pengelolaan FAQ & Tim Unit**: Membuat/mengimpor FAQ unit serta mengelola akun Data Entry di lingkup unit/fakultasnya.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### 5. Validator Admik (Direktorat Akademik / Pusat)
+- **Validasi Akhir & Publikasi**: Menyetujui atau menolak pengajuan lintas unit, menerbitkan FAQ secara langsung, maupun **menjadwalkan waktu publikasi** otomatis.
+- **Manajemen Unit / Direktorat**: Menambah, mengubah, mengaktifkan, atau menonaktifkan unit/fakultas di dalam sistem.
+- **Pengelolaan Sumber Pustaka, Kata Kunci, & Alert Call**: Mengatur rujukan resmi, taksonomi kata kunci, notifikasi panggilan layanan akademik, serta memantau **Dashboard Analitik**.
 
-## Code of Conduct
+### 6. Super Admin
+- **Dashboard Analitik Menyeluruh**: Memantau statistik total FAQ, distribusi status, aktivitas pencarian, views, likes/dislikes, dan performa layanan.
+- **Manajemen Pengguna & Hak Akses**: Mengelola seluruh akun lintas peran (`Super Admin`, `Validator Admik`, `Validator Unit`, `Data Entry Admik`, `Data Entry Unit`).
+- **Pengaturan Sistem & Bobot Rekomendasi**: Mengatur parameter bobot algoritma rekomendasi FAQ, durasi log analitik, serta waktu tunggu *idle timeout* & hitung mundur sesi.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+---
 
-## Security Vulnerabilities
+## Keunggulan & Benefit Sistem
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+| Pihak | Benefit Utama |
+|---|---|
+| **Mahasiswa & Tamu** | Jawaban akademik resmi dapat ditemukan dalam hitungan detik tanpa antre di loket, dilengkapi sumber dokumen resmi dan riwayat perubahan aturan. |
+| **Staf Data Entry & Validator** | Mengurangi beban pertanyaan berulang, mencegah duplikasi FAQ antar fakultas lewat deteksi kemiripan otomatis, dan mempercepat input lewat import Excel/CSV/PDF. |
+| **Institusi / Direktorat Akademik** | Menjamin konsistensi informasi lintas unit melalui validasi 2 tahap (Unit → Admik), audit trail versi jawaban, dan data analitik pertanyaan mahasiswa untuk perbaikan layanan. |
 
-## License
+---
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Mesin Pencarian & Deteksi Kemiripan
+
+KnowMS menggunakan mesin pencarian leksikal lokal (**offline, tanpa biaya API eksternal**) di `app/Services/FaqSimilarityService.php` yang memisahkan secara ketat **deteksi duplikat internal** (lintas semua status) dan **pencarian publik** (khusus versi berstatus `Terbit`):
+
+- **Okapi BM25 Multi-Field** (`k1 = 1.2`, `b = 0.75`) dengan *Term Frequency* utuh.
+- **Character Trigram & Pemulihan Typo** untuk menahan salah ketik 1–2 huruf.
+- **Reciprocal Rank Fusion (RRF)** untuk menggabungkan peringkat dari sinyal berbeda skala secara stabil.
+- **Proteksi Makna** untuk menjaga kata negasi (`tidak`, `belum`, `tidak boleh`, `tidak wajib`), modalitas, aspek waktu, angka SKS/IPK/semester, dan kode akademik.
+- **Abstention (`no_answer`)** agar sistem tidak memaksakan jawaban yang tidak relevan.
+
+---
+
+## Instalasi Lokal (XAMPP / Laravel)
+
+```bash
+# 1. Clone repository & masuk ke folder proyek
+git clone <url-repo> knowms
+cd knowms
+
+# 2. Install dependency PHP & frontend
+composer install
+npm install && npm run build
+
+# 3. Salin konfigurasi environment & generate APP_KEY
+cp .env.example .env
+php artisan key:generate
+
+# 4. Atur koneksi database MySQL di file .env, lalu jalankan migrasi & seeder
+php artisan migrate --seed
+php artisan storage:link
+
+# 5. Jalankan server lokal
+php artisan serve
+```
+
+---
+
+## Pengujian & Benchmark
+
+```bash
+# Menjalankan suite unit & feature test (proteksi negasi, pemisahan publik vs internal, dll.)
+php artisan test --filter=Faq
+
+# Menjalankan benchmark pencarian FAQ (Baseline vs BM25 vs BM25+Trigram RRF vs BM25+Dice+Trigram RRF)
+php scripts/benchmark_faq_search.php
+
+# Menjalankan benchmark + pengukuran waktu query MySQL aktual
+php scripts/benchmark_faq_search.php --live-db
+```

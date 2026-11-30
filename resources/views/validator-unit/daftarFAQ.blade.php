@@ -525,36 +525,7 @@
                 </div>
 
                 <!-- Pagination -->
-                @if($faqs->hasPages())
-                    <div class="pagination-bar">
-                        <span>
-                            Menampilkan {{ $faqs->firstItem() }}–{{ $faqs->lastItem() }}
-                            dari {{ $faqs->total() }} FAQ &middot; {{ $faqs->perPage() }} per halaman
-                        </span>
-                        <div class="d-flex gap-1 align-items-center">
-                            <a href="{{ $faqs->previousPageUrl() ?? '#' }}"
-                               class="page-btn {{ $faqs->onFirstPage() ? 'disabled' : '' }}">
-                                <i class="bi bi-chevron-left"></i>
-                            </a>
-
-                            @for($p = 1; $p <= $faqs->lastPage(); $p++)
-                                <a href="{{ $faqs->url($p) }}"
-                                   class="page-btn {{ $faqs->currentPage() === $p ? 'active' : '' }}">
-                                    {{ $p }}
-                                </a>
-                            @endfor
-
-                            <a href="{{ $faqs->nextPageUrl() ?? '#' }}"
-                               class="page-btn {{ !$faqs->hasMorePages() ? 'disabled' : '' }}">
-                                <i class="bi bi-chevron-right"></i>
-                            </a>
-                        </div>
-                    </div>
-                @else
-                    <div class="pagination-bar">
-                        <span>Menampilkan {{ $faqs->count() }} FAQ</span>
-                    </div>
-                @endif
+                @include('partials.pagination-bar', ['paginator' => $faqs, 'itemLabel' => 'FAQ'])
 
             </div><!-- /.table-card -->
 

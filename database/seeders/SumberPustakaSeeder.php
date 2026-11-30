@@ -16,6 +16,14 @@ class SumberPustakaSeeder extends Seeder
 
         $links = [
             [
+                'judul' => 'Bagian II Panduan Akademik Mahasiswa UBAYA',
+                'link'  => 'https://ubaya.id/pedoman-mahasiswa',
+            ],
+            [
+                'judul' => 'Bagian V Layanan dan Fasilitas - Panduan Akademik Mahasiswa UBAYA',
+                'link'  => 'https://ubaya.id/pedoman-mahasiswa#bab-5',
+            ],
+            [
                 'judul' => 'Pedoman Akademik Universitas 2026/2027',
                 'link'  => 'https://akademik.kampus.ac.id/pedoman-2026',
             ],

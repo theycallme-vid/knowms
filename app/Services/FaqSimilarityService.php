@@ -485,6 +485,7 @@ class FaqSimilarityService implements FaqRetrieverInterface
         if ($normalized === '') {
             return [
                 'normalized'     => '',
+                'canonical_text' => '',
                 'bm25_tokens'    => [],
                 'domain_tokens'  => [],
                 'unique_tokens'  => [],
@@ -612,6 +613,7 @@ class FaqSimilarityService implements FaqRetrieverInterface
 
         return [
             'normalized'     => $normalized,
+            'canonical_text' => implode(' ', $canonicalWords),
             'bm25_tokens'    => $bm25Tokens,
             'domain_tokens'  => $domainTokens,
             'unique_tokens'  => array_values(array_unique($bm25Tokens)),
@@ -1259,8 +1261,10 @@ class FaqSimilarityService implements FaqRetrieverInterface
                 }
             }
 
-            // Bonus substring frasa langsung pada pertanyaan (misal ketikan pendek "galeri investasi" / "toefl")
-            $directSubstringInQ = (mb_strlen($qNorm, 'UTF-8') >= 3 && str_contains($docQNorm, $qNorm));
+            // Bonus substring frasa langsung pada pertanyaan (termasuk bentuk kanonis informal seperti "gimana" -> "bagaimana")
+            $qCanonical = (string) ($qTok['canonical_text'] ?? $qNorm);
+            $directSubstringInQ = (mb_strlen($qNorm, 'UTF-8') >= 3 && str_contains($docQNorm, $qNorm))
+                || (mb_strlen($qCanonical, 'UTF-8') >= 3 && str_contains($docQNorm, $qCanonical));
             if ($directSubstringInQ && !$constraints['has_conflict']) {
                 $calibrated01 = max($calibrated01, 0.58);
             }

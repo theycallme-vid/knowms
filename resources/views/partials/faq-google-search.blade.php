@@ -1068,6 +1068,7 @@
         const finalBm25 = bm25Tokens.length ? bm25Tokens : canonical.filter(w => w.length >= 2 || /^\d+$/.test(w));
         return {
             normalized,
+            canonicalText: canonical.join(' '),
             bm25Tokens: finalBm25,
             domainTokens,
             uniqueTokens: Array.from(new Set(finalBm25)),
@@ -1259,8 +1260,10 @@
             const isPreferred = Boolean(preferredFaqId && entry.faqId === String(preferredFaqId));
             const sc = rawList[idx];
             const constraints = evaluateProtectedConstraints(qTok.protected, entry.docQTok.protected, entry.ansTok.protected);
+            const qCanonical = qTok.canonicalText || qNorm;
             const isExact = (qNorm === entry.qNorm && !constraints.hasConflict);
-            const directInQ = (qNorm.length >= 2 && entry.qNorm.includes(qNorm));
+            const directInQ = (qNorm.length >= 2 && entry.qNorm.includes(qNorm))
+                || (qCanonical.length >= 2 && entry.qNorm.includes(qCanonical));
 
             const rrfNorm = ((0.80 / (RRF_K + bm25Ranks[idx])) + (0.20 / (RRF_K + triRanks[idx]))) / maxRrf;
             let cal01 = 0;

@@ -302,4 +302,28 @@ class FaqSimilarityServiceTest extends TestCase
         $this->assertFalse($res['has_exact_draft_match']);
         $this->assertSame([], $res['candidates']);
     }
+
+    public function test_informal_question_word_gimana_matches_bagaimana_faq(): void
+    {
+        $candidates = collect([
+            [
+                'id'           => 'FAQ-0001',
+                'pertanyaan'   => 'Bagaimana alur pengisian KRS mahasiswa awal semester?',
+                'jawaban'      => 'Melalui portal akademik sesuai jadwal perwalian.',
+                'unit_id'      => 1,
+                'unit_nama'    => 'Direktorat Akademik',
+                'status'       => 'Terbit',
+                'status_label' => 'Terbit',
+                'version_id'   => 'FAQ-0001-V1',
+                'tags'         => ['KRS'],
+            ],
+        ]);
+
+        $res = $this->service->searchPublishedFaqs('gimana', [
+            'preloaded_candidates' => $candidates,
+        ]);
+
+        $this->assertFalse($res['abstained']);
+        $this->assertSame('FAQ-0001', $res['results'][0]['id']);
+    }
 }

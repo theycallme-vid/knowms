@@ -426,6 +426,7 @@
 
         <!-- Navigasi Halaman (Top 10 per Halaman di Setiap Kategori) -->
         <div id="faqPagination" class="faq-pagination-bar mt-3 d-none"></div>
+        @include('partials.compact-pagination-script')
     </section>
 
     <!-- ============================ CTA BANNER ============================ -->
@@ -645,6 +646,17 @@
         cursor: not-allowed;
         background-color: #F8FAFC;
     }
+    .faq-page-ellipsis {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 24px;
+        height: 36px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #64748B;
+        user-select: none;
+    }
 </style>
 
 <!-- Filter & Search Script -->
@@ -836,13 +848,17 @@
             </button>
         `;
 
-        for (let p = 1; p <= totalPages; p++) {
-            pageButtonsHtml += `
-                <button type="button" class="faq-page-btn ${p === currentPage ? 'active' : ''}" onclick="goToFaqPage(${p})">
-                    ${p}
-                </button>
-            `;
-        }
+        window.kmsBuildPageRange(currentPage, totalPages, 1).forEach(p => {
+            if (p === '...') {
+                pageButtonsHtml += `<span class="faq-page-ellipsis" aria-hidden="true">&hellip;</span>`;
+            } else {
+                pageButtonsHtml += `
+                    <button type="button" class="faq-page-btn ${p === currentPage ? 'active' : ''}" onclick="goToFaqPage(${p})">
+                        ${p}
+                    </button>
+                `;
+            }
+        });
 
         pageButtonsHtml += `
             <button type="button" class="faq-page-btn" ${currentPage >= totalPages ? 'disabled' : ''} onclick="goToFaqPage(${currentPage + 1})">
