@@ -16,18 +16,18 @@ class LayananAkademikController extends Controller
 
     /**
      * Halaman Kontak Layanan Akademik (Direct Page, Tanpa Modal):
-     * Khusus untuk Mahasiswa Aktif (Guest tidak diperkenankan mengakses).
+     * Dapat diakses oleh Mahasiswa Aktif maupun Pengunjung (Guest).
      * - Bagian Atas: Panggilan Suara (Audio Only) terintegrasi WebRTC / Jitsi Meet
-     * - Bagian Bawah: Informasi Hotline WhatsApp resmi + QR Code scan mandiri untuk ponsel mahasiswa
+     * - Bagian Bawah: Informasi Hotline WhatsApp resmi + QR Code scan mandiri untuk ponsel pengguna
      */
     public function kontak(Request $request)
     {
-        // Pastikan hanya mahasiswa aktif yang dapat mengakses layanan akademik (Guest tidak bisa)
         $isGuest = session('is_guest', false) || session('nama_fakultas') === 'Guest';
         $hasStudentSession = session('tsession_id') && (session('kode_fakultas') || session('nrp'));
+        $hasAnySession = $isGuest || $hasStudentSession || session('tsession_id') || Auth::check();
 
-        if ($isGuest || (!$hasStudentSession && !Auth::check())) {
-            return redirect()->route('portal')->with('error', 'Layanan kontak akademik hanya dapat diakses oleh mahasiswa aktif. Silakan masukkan NRP atau pindai KTM terlebih dahulu.');
+        if (!$hasAnySession) {
+            return redirect()->route('portal')->with('error', 'Silakan masuk melalui Portal Mahasiswa atau mode Tamu (Guest) terlebih dahulu.');
         }
 
         $user = Auth::user();
@@ -41,6 +41,9 @@ class LayananAkademikController extends Controller
             $userRole = $user->role?->nama ?? $user->role?->name ?? 'Petugas Layanan Akademik';
             $userEmail = $user->email ?? '';
             $isStaff = true;
+        } elseif ($isGuest) {
+            $userName = 'Pengunjung (Guest)';
+            $userRole = 'Tamu / Guest';
         } else {
             $namaFak = session('nama_fakultas');
             $kodeFak = session('kode_fakultas');
@@ -64,7 +67,9 @@ class LayananAkademikController extends Controller
         // Data Hotline WhatsApp Resmi
         $whatsappNumber = (string) (config('app.whatsapp_hotline') ?: self::DEFAULT_WHATSAPP);
         $formattedWaNumber = '+62 ' . substr($whatsappNumber, 2, 3) . '-' . substr($whatsappNumber, 5, 4) . '-' . substr($whatsappNumber, 9);
-        $whatsappDefaultText = "Halo Admin Layanan Akademik KMS, saya mahasiswa ingin berkonsultasi mengenai pertanyaan/informasi akademik yang belum saya temukan di FAQ.";
+        $whatsappDefaultText = $isGuest
+            ? "Halo Admin Layanan Akademik KMS, saya pengunjung (Guest) ingin berkonsultasi mengenai pertanyaan/informasi akademik yang belum saya temukan di FAQ."
+            : "Halo Admin Layanan Akademik KMS, saya mahasiswa ingin berkonsultasi mengenai pertanyaan/informasi akademik yang belum saya temukan di FAQ.";
         $waUrl = "https://wa.me/{$whatsappNumber}?text=" . urlencode($whatsappDefaultText);
 
         return view('layanan.kontak', [
@@ -76,23 +81,24 @@ class LayananAkademikController extends Controller
             'whatsappNumber'    => $whatsappNumber,
             'formattedWaNumber' => $formattedWaNumber,
             'waUrl'             => $waUrl,
-            'backUrl'           => route('mahasiswa.faq'),
+            'backUrl'           => $isGuest ? route('guest.faq') : route('mahasiswa.faq'),
         ]);
     }
 
     /**
-     * API untuk memulai panggilan suara (Audio Call) dari mahasiswa:
+     * API untuk memulai panggilan suara (Audio Call) dari mahasiswa atau guest:
      * Menyimpan sesi ke tvideocall sehingga staf unit yang bersangkutan langsung menerima notifikasi panggilan suara
      */
     public function startAudioCallApi(Request $request)
     {
         $isGuest = session('is_guest', false) || session('nama_fakultas') === 'Guest';
         $hasStudentSession = session('tsession_id') && (session('kode_fakultas') || session('nrp'));
+        $hasAnySession = $isGuest || $hasStudentSession || session('tsession_id') || Auth::check();
 
-        if ($isGuest || (!$hasStudentSession && !Auth::check())) {
+        if (!$hasAnySession) {
             return response()->json([
                 'success' => false,
-                'message' => 'Layanan kontak akademik hanya dapat diakses oleh mahasiswa aktif terdaftar.',
+                'message' => 'Silakan masuk melalui Portal Mahasiswa atau mode Tamu (Guest) terlebih dahulu.',
             ], 403);
         }
 
@@ -105,14 +111,19 @@ class LayananAkademikController extends Controller
         $kodeFak = session('kode_fakultas');
         $tahunAng = session('tahun_angkatan');
 
-        $studentName = 'Mahasiswa';
-        if ($namaFak && $namaFak !== 'Umum (Semua Fakultas)') {
-            $studentName = 'Mahasiswa ' . $namaFak . ($tahunAng ? ' (' . $tahunAng . ')' : '');
-        } elseif ($kodeFak) {
-            $studentName = 'Mahasiswa (Kode ' . $kodeFak . ')';
-        }
+        if ($isGuest) {
+            $studentName = 'Pengunjung (Guest)';
+            $facultyName = 'Guest / Layanan Akademik';
+        } else {
+            $studentName = 'Mahasiswa';
+            if ($namaFak && $namaFak !== 'Umum (Semua Fakultas)') {
+                $studentName = 'Mahasiswa ' . $namaFak . ($tahunAng ? ' (' . $tahunAng . ')' : '');
+            } elseif ($kodeFak) {
+                $studentName = 'Mahasiswa (Kode ' . $kodeFak . ')';
+            }
 
-        $facultyName = $namaFak ?: ($kodeFak ? ('Fakultas ' . $kodeFak) : 'Layanan Akademik');
+            $facultyName = $namaFak ?: ($kodeFak ? ('Fakultas ' . $kodeFak) : 'Layanan Akademik');
+        }
 
         VideoCall::updateOrCreate(
             ['room_id' => $roomId],

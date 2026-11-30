@@ -818,39 +818,21 @@
             <div class="px-2 pb-2.5 text-muted fs-13">
                 Tidak ada pertanyaan yang cocok untuk "<strong class="text-dark" id="faqDropdownEmptyQuery"></strong>".
             </div>
-            @if($isGuestUserFaq)
-                <div class="cta-card p-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3" style="border-radius: 16px;">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="cta-icon" style="width: 42px; height: 42px; border-radius: 12px;">
-                            <i class="bi bi-person-lock fs-5"></i>
-                        </div>
-                        <div>
-                            <div class="display-serif fw-bold text-dark" style="font-size: 1rem;">Layanan Kontak Khusus Mahasiswa</div>
-                            <div class="fs-12 text-muted">Akses panggilan suara dan hotline akademik tersedia untuk mahasiswa aktif terdaftar.</div>
-                        </div>
+            <div class="cta-card p-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3" style="border-radius: 16px;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="cta-icon" style="width: 42px; height: 42px; border-radius: 12px;">
+                        <i class="bi bi-chat-square-text fs-5"></i>
                     </div>
-                    <a href="{{ route('portal') }}" class="btn-maroon px-3 py-2 fs-12 text-decoration-none">
-                        <span>Masuk Portal Mahasiswa</span>
-                        <i class="bi bi-arrow-right"></i>
-                    </a>
-                </div>
-            @else
-                <div class="cta-card p-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3" style="border-radius: 16px;">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="cta-icon" style="width: 42px; height: 42px; border-radius: 12px;">
-                            <i class="bi bi-chat-square-text fs-5"></i>
-                        </div>
-                        <div>
-                            <div class="display-serif fw-bold text-dark" style="font-size: 1rem;">Belum menemukan jawabanmu?</div>
-                            <div class="fs-12 text-muted">Sampaikan pertanyaanmu ke tim akademik. Kami bantu arahkan ke layanan yang tepat.</div>
-                        </div>
+                    <div>
+                        <div class="display-serif fw-bold text-dark" style="font-size: 1rem;">Belum menemukan jawabanmu?</div>
+                        <div class="fs-12 text-muted">Sampaikan pertanyaanmu ke tim akademik. Kami bantu arahkan ke layanan yang tepat.</div>
                     </div>
-                    <a href="{{ route('layanan.kontak') }}" class="btn-maroon px-3 py-2 fs-12 text-decoration-none">
-                        <span>Hubungi layanan akademik</span>
-                        <i class="bi bi-arrow-up-right"></i>
-                    </a>
                 </div>
-            @endif
+                <a href="{{ route('layanan.kontak') }}" class="btn-maroon px-3 py-2 fs-12 text-decoration-none">
+                    <span>Hubungi layanan akademik</span>
+                    <i class="bi bi-arrow-up-right"></i>
+                </a>
+            </div>
         </div>
         <button type="button" id="faqSearchDropdownFooter" class="faq-search-dropdown-footer d-none">
             <span id="faqSearchDropdownFooterText">Lihat semua hasil pencarian</span>
@@ -893,23 +875,7 @@
                 Coba kata kunci lain, atau jelajahi daftar FAQ Populer &amp; kategori di bawah ini.
             </div>
         </div>
-        @if($isGuestUserFaq)
-            <div class="cta-card mt-2 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 shadow-sm">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="cta-icon">
-                        <i class="bi bi-person-lock fs-4"></i>
-                    </div>
-                    <div>
-                        <div class="display-serif fs-4 fw-bold text-dark">Layanan Kontak Khusus Mahasiswa</div>
-                        <div class="fs-13 text-muted">Akses panggilan suara dan hotline akademik tersedia untuk mahasiswa aktif terdaftar.</div>
-                    </div>
-                </div>
-                <a href="{{ route('portal') }}" class="btn-maroon px-4 py-2.5 fs-13 text-decoration-none">
-                    <span>Masuk Portal Mahasiswa</span>
-                    <i class="bi bi-arrow-right"></i>
-                </a>
-            </div>
-        @else
+        @if(true)
             <div class="cta-card mt-2 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 shadow-sm">
                 <div class="d-flex align-items-center gap-3">
                     <div class="cta-icon">
@@ -955,6 +921,8 @@
     let activeSuggestIdx = -1;
     let currentSuggestions = [];
     let activeSearchQuery = '';
+    let suppressDropdownUntilInput = false;
+    let isDockingDomMove = false;
 
     // Mesin pencarian publik tersinkronisasi penuh dengan App\Services\FaqSimilarityService:
     // - Proteksi negasi, modalitas, aspek waktu, batas kuantitas, angka, & kode akademik
@@ -1421,7 +1389,9 @@
         if (!entry) return;
         searchInput.value = entry.question;
         syncClearButton();
+        suppressDropdownUntilInput = true;
         closeDropdown();
+        searchInput.blur();
         renderSearchResults(entry.question, entry.faqId);
     }
 
@@ -1545,30 +1515,37 @@
     window.submitFaqSearch = function () {
         const q = (searchInput.value || '').trim();
         if (!q) {
+            suppressDropdownUntilInput = false;
             hideSearchResults();
             closeDropdown();
             searchInput.focus();
             return;
         }
+        suppressDropdownUntilInput = true;
         closeDropdown();
+        searchInput.blur();
         renderSearchResults(q, null, true);
     };
 
     window.quickSearch = function (term) {
         searchInput.value = term;
         syncClearButton();
+        suppressDropdownUntilInput = true;
         closeDropdown();
+        searchInput.blur();
         renderSearchResults(term, null, true);
     };
 
     window.clearFaqSearch = function () {
         searchInput.value = '';
+        suppressDropdownUntilInput = false;
         syncClearButton();
         closeDropdown();
         hideSearchResults();
     };
 
     searchInput.addEventListener('input', function () {
+        suppressDropdownUntilInput = false;
         syncClearButton();
         const val = searchInput.value;
         if (!val.trim()) {
@@ -1580,6 +1557,9 @@
     });
 
     searchInput.addEventListener('focus', function () {
+        if (suppressDropdownUntilInput || isDockingDomMove) {
+            return;
+        }
         if ((searchInput.value || '').trim()) {
             renderDropdown(searchInput.value);
         }
@@ -1673,7 +1653,9 @@
             isSearchDocked = true;
 
             if (hadFocus) {
+                isDockingDomMove = true;
                 searchInput.focus({ preventScroll: true });
+                isDockingDomMove = false;
                 if (selStart !== null && selEnd !== null) {
                     try { searchInput.setSelectionRange(selStart, selEnd); } catch (_) {}
                 }
@@ -1690,7 +1672,9 @@
             isSearchDocked = false;
 
             if (hadFocus) {
+                isDockingDomMove = true;
                 searchInput.focus({ preventScroll: true });
+                isDockingDomMove = false;
                 if (selStart !== null && selEnd !== null) {
                     try { searchInput.setSelectionRange(selStart, selEnd); } catch (_) {}
                 }
@@ -1703,6 +1687,15 @@
 
     syncClearButton();
     syncSearchDockState();
+
+    const initialQueryParam = (new URLSearchParams(window.location.search).get('q') || '').trim();
+    if (initialQueryParam) {
+        searchInput.value = initialQueryParam;
+        syncClearButton();
+        suppressDropdownUntilInput = true;
+        closeDropdown();
+        renderSearchResults(initialQueryParam, null, true);
+    }
 })();
 </script>
 @endif

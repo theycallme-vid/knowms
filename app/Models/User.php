@@ -17,6 +17,7 @@ class User extends Authenticatable
         'superId',
         'nama',
         'email',
+        'avatar',
         'password',
         'password_encrypted',
         'npk',
@@ -149,5 +150,47 @@ class User extends Authenticatable
     public function getEffectiveDirektoratId(): int
     {
         return (int) ($this->tDirektorat_id ?: Direktorat::pusatId());
+    }
+
+    /** Inisial nama pengguna untuk avatar fallback */
+    public function getInitialsAttribute(): string
+    {
+        return collect(preg_split('/\s+/', trim((string) $this->nama)))
+            ->filter()
+            ->take(2)
+            ->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))
+            ->implode('') ?: 'KM';
+    }
+
+    /** URL foto profil jika tersimpan dan file-nya ada */
+    public function getAvatarUrlAttribute(): ?string
+    {
+        $path = ltrim(trim((string) $this->avatar), '/');
+        if ($path === '') {
+            return null;
+        }
+        return file_exists(public_path($path)) ? asset($path) : null;
+    }
+
+    /** Pastikan kolom avatar ada pada tabel tusers (di-cache permanen via file store) */
+    public static function ensureAvatarColumn(): void
+    {
+        static $checked = false;
+        if ($checked) {
+            return;
+        }
+        $checked = true;
+
+        try {
+            if (\Illuminate\Support\Facades\Cache::store('file')->get('kms_schema_tusers_avatar_v1')) {
+                return;
+            }
+            if (!\Illuminate\Support\Facades\Schema::hasColumn('tusers', 'avatar')) {
+                \Illuminate\Support\Facades\DB::statement("ALTER TABLE tusers ADD COLUMN avatar VARCHAR(255) NULL AFTER email");
+            }
+            \Illuminate\Support\Facades\Cache::store('file')->forever('kms_schema_tusers_avatar_v1', true);
+        } catch (\Throwable $e) {
+            // Abaikan bila tabel belum siap
+        }
     }
 }

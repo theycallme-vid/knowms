@@ -625,9 +625,8 @@
         <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 pb-3 border-bottom border-light">
 
             <div class="d-flex gap-4">
-                <a href="#" class="footer-link">Tentang KMS</a>
-                <a href="#" class="footer-link">Panduan penggunaan</a>
-                <a href="#" class="footer-link">Kebijakan privasi</a>
+                <a href="{{ route('public.tentang') }}" class="footer-link">Tentang KMS</a>
+                <a href="{{ route('public.panduan') }}" class="footer-link">Panduan penggunaan</a>
             </div>
         </div>
 

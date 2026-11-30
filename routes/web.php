@@ -56,11 +56,13 @@ if (app()->environment('local')) {
 }
 
 // HALAMAN PUBLIK: FAQ Mahasiswa, Riwayat Versi Jawaban, Sumber Pustaka & Pencatatan Log Akses Rekomendasi
-Route::get('/faq', [PortalController::class, 'faq'])->name('mahasiswa.faq');
-Route::get('/faq/search', [PortalController::class, 'searchPublishedFaq'])->middleware('throttle:120,1')->name('faq.search');
-Route::get('/faq/{id}/riwayat', [PortalController::class, 'faqHistory'])->name('mahasiswa.faq.riwayat');
-Route::post('/faq/log-access', [PortalController::class, 'logFaqAccess'])->name('faq.log-access');
+Route::get('/mahasiswa', [PortalController::class, 'faq'])->name('mahasiswa.faq');
+Route::get('/mahasiswa/search', [PortalController::class, 'searchPublishedFaq'])->middleware('throttle:120,1')->name('faq.search');
+Route::get('/mahasiswa/{id}/riwayat', [PortalController::class, 'faqHistory'])->name('mahasiswa.faq.riwayat');
+Route::post('/mahasiswa/log-access', [PortalController::class, 'logFaqAccess'])->name('faq.log-access');
 Route::get('/sumber-pustaka/{id}/lihat', [DataEntryFaqController::class, 'viewPustaka'])->name('pustaka.lihat');
+Route::get('/tentang-kms', [PortalController::class, 'tentangKms'])->name('public.tentang');
+Route::get('/panduan-penggunaan', [PortalController::class, 'panduanPenggunaan'])->name('public.panduan');
 
 // HALAMAN LAYANAN AKADEMIK: KONTAK LANGSUNG (PANGGILAN SUARA AUDIO ONLY & HOTLINE WHATSAPP QR)
 Route::get('/layanan-akademik/kontak', [LayananAkademikController::class, 'kontak'])->name('layanan.kontak');
@@ -107,6 +109,27 @@ Route::middleware(['auth', 'role:Super Admin'])->group(function () {
     Route::get('/superadmin/daftar-faq', [ValidatorFaqController::class, 'index'])->name('superadmin.daftarFAQ');
     Route::get('/superadmin/faq/{id}/detail', [ValidatorFaqController::class, 'show'])->name('superadmin.faq.show');
 
+    // Daftar Kata Kunci & Sumber Pustaka Super Admin (Sama seperti Validator)
+    Route::get('/superadmin/kata-kunci', [ValidatorFaqController::class, 'kataKunciIndex'])->name('superadmin.katakunci');
+    Route::post('/superadmin/kata-kunci', [ValidatorFaqController::class, 'kataKunciStore'])->name('superadmin.katakunci.store');
+    Route::post('/superadmin/kata-kunci/{id}/update', [ValidatorFaqController::class, 'kataKunciUpdate'])->name('superadmin.katakunci.update');
+    Route::delete('/superadmin/kata-kunci/{id}', [ValidatorFaqController::class, 'kataKunciDestroy'])->name('superadmin.katakunci.destroy');
+    Route::post('/superadmin/kata-kunci/upload', [ValidatorFaqController::class, 'kataKunciUpload'])->name('superadmin.katakunci.upload');
+    Route::post('/superadmin/kata-kunci/save-import', [ValidatorFaqController::class, 'kataKunciSaveImport'])->name('superadmin.katakunci.saveImport');
+    Route::post('/superadmin/kata-kunci/cancel-import', [ValidatorFaqController::class, 'kataKunciCancelImport'])->name('superadmin.katakunci.cancelImport');
+    Route::get('/superadmin/template/kata-kunci', [DataEntryFaqController::class, 'downloadTemplateKataKunci'])->name('superadmin.template.katakunci');
+
+    Route::get('/superadmin/sumber-pustaka', [ValidatorFaqController::class, 'sumberPustakaIndex'])->name('superadmin.sumberpustaka');
+    Route::post('/superadmin/sumber-pustaka', [ValidatorFaqController::class, 'sumberPustakaStore'])->name('superadmin.sumberpustaka.store');
+    Route::post('/superadmin/sumber-pustaka/{id}/update', [ValidatorFaqController::class, 'sumberPustakaUpdate'])->name('superadmin.sumberpustaka.update');
+    Route::delete('/superadmin/sumber-pustaka/{id}', [ValidatorFaqController::class, 'sumberPustakaDestroy'])->name('superadmin.sumberpustaka.destroy');
+    Route::post('/superadmin/sumber-pustaka/upload', [ValidatorFaqController::class, 'sumberPustakaUpload'])->name('superadmin.sumberpustaka.upload');
+    Route::post('/superadmin/sumber-pustaka/save-import', [ValidatorFaqController::class, 'sumberPustakaSaveImport'])->name('superadmin.sumberpustaka.saveImport');
+    Route::post('/superadmin/sumber-pustaka/cancel-import', [ValidatorFaqController::class, 'sumberPustakaCancelImport'])->name('superadmin.sumberpustaka.cancelImport');
+    Route::get('/superadmin/template/sumber-pustaka', [DataEntryFaqController::class, 'downloadTemplatePustaka'])->name('superadmin.template.pustaka');
+    Route::get('/superadmin/pustaka/{id}/view', [DataEntryFaqController::class, 'viewPustaka'])->name('superadmin.pustaka.view');
+    Route::get('/superadmin/pustaka/{id}/download', [DataEntryFaqController::class, 'downloadPustaka'])->name('superadmin.pustaka.download');
+
     // Kelola Unit / Direktorat Super Admin
     Route::get('/superadmin/kelola-unit', [PenggunaAksesController::class, 'unitIndex'])->name('superadmin.kelolaUnit');
     Route::get('/superadmin/unit', [PenggunaAksesController::class, 'unitIndex']);
@@ -128,6 +151,8 @@ Route::middleware(['auth', 'role:Super Admin'])->group(function () {
     Route::get('/superadmin/pengaturan-akun', [SuperAdminPengaturanAkunController::class, 'index'])->name('superadmin.pengaturanAkun');
     Route::post('/superadmin/pengaturan-akun/profil', [SuperAdminPengaturanAkunController::class, 'updateProfile'])->name('superadmin.pengaturanAkun.profile');
     Route::post('/superadmin/pengaturan-akun/kata-sandi', [SuperAdminPengaturanAkunController::class, 'updatePassword'])->name('superadmin.pengaturanAkun.password');
+    Route::post('/superadmin/pengaturan-akun/foto', [SuperAdminPengaturanAkunController::class, 'updateAvatar'])->name('superadmin.pengaturanAkun.avatar');
+    Route::delete('/superadmin/pengaturan-akun/foto', [SuperAdminPengaturanAkunController::class, 'deleteAvatar'])->name('superadmin.pengaturanAkun.avatar.delete');
 
     // Pengaturan Sistem (Bobot Algoritma Rekomendasi & Idle Auto-Logout Mahasiswa)
     Route::get('/superadmin/pengaturan-sistem', [PenggunaAksesController::class, 'pengaturanSistem'])->name('superadmin.pengaturanSistem');
@@ -213,6 +238,8 @@ Route::middleware(['auth', 'role:Validator', 'validator.scope:pusat'])->prefix('
     Route::get('/pengaturan-akun', [ValidatorPengaturanAkunController::class, 'index'])->name('pengaturanAkun');
     Route::post('/pengaturan-akun/profil', [ValidatorPengaturanAkunController::class, 'updateProfile'])->name('pengaturanAkun.profile');
     Route::post('/pengaturan-akun/kata-sandi', [ValidatorPengaturanAkunController::class, 'updatePassword'])->name('pengaturanAkun.password');
+    Route::post('/pengaturan-akun/foto', [ValidatorPengaturanAkunController::class, 'updateAvatar'])->name('pengaturanAkun.avatar');
+    Route::delete('/pengaturan-akun/foto', [ValidatorPengaturanAkunController::class, 'deleteAvatar'])->name('pengaturanAkun.avatar.delete');
 });
 
 // VALIDATOR UNIT (DINAMIS UNTUK SELURUH FAKULTAS / UNIT NON-PUSAT) ROUTES
@@ -274,6 +301,8 @@ Route::middleware(['auth', 'role:Validator', 'validator.scope:unit'])->prefix('v
     Route::get('/pengaturan-akun', [ValidatorPengaturanAkunController::class, 'index'])->name('pengaturanAkun');
     Route::post('/pengaturan-akun/profil', [ValidatorPengaturanAkunController::class, 'updateProfile'])->name('pengaturanAkun.profile');
     Route::post('/pengaturan-akun/kata-sandi', [ValidatorPengaturanAkunController::class, 'updatePassword'])->name('pengaturanAkun.password');
+    Route::post('/pengaturan-akun/foto', [ValidatorPengaturanAkunController::class, 'updateAvatar'])->name('pengaturanAkun.avatar');
+    Route::delete('/pengaturan-akun/foto', [ValidatorPengaturanAkunController::class, 'deleteAvatar'])->name('pengaturanAkun.avatar.delete');
 });
 
 // DATA ENTRY ROUTES (Dinamis untuk Data Entry Admik maupun Data Entry Unit)
@@ -331,6 +360,8 @@ Route::middleware(['auth', 'role:Data Entry'])->group(function () {
         Route::get('/pengaturan-akun', [DataEntryPengaturanAkunController::class, 'index'])->name('pengaturanAkun');
         Route::post('/pengaturan-akun/profil', [DataEntryPengaturanAkunController::class, 'updateProfile'])->name('pengaturanAkun.profile');
         Route::post('/pengaturan-akun/kata-sandi', [DataEntryPengaturanAkunController::class, 'updatePassword'])->name('pengaturanAkun.password');
+        Route::post('/pengaturan-akun/foto', [DataEntryPengaturanAkunController::class, 'updateAvatar'])->name('pengaturanAkun.avatar');
+        Route::delete('/pengaturan-akun/foto', [DataEntryPengaturanAkunController::class, 'deleteAvatar'])->name('pengaturanAkun.avatar.delete');
     });
 
     Route::get('/dataentry/daftar-faq', fn () => redirect()->route('dataentry.daftarFAQ'));

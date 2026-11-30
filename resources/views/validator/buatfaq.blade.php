@@ -6,10 +6,10 @@
     <title>{{ isset($isEdit) && $isEdit ? 'Ubah FAQ - ' . $faq->id : 'Buat FAQ' }} - Ruang Validator | KMS</title>
     <link rel="icon" type="image/png" sizes="512x512" href="{{ asset('images/logo/logo-head.png') }}">
 
-    <!-- Google Fonts: Plus Jakarta Sans & Lora -->
+    <!-- Google Fonts: Inter & Lora -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
 
     <!-- Bootstrap 5.3 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -75,13 +75,10 @@
 
             <!-- Right: Notification & Profile -->
             <div class="d-flex align-items-center gap-2 ms-auto">
-                <button type="button" class="top-icon-btn" aria-label="Notifikasi">
-                    <i class="bi bi-bell fs-5"></i>
-                </button>
 
                 <div class="dropdown">
                     <button class="btn btn-link text-decoration-none p-0 d-flex align-items-center gap-2 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <div class="avatar-circle">{{ $tbInitials }}</div>
+                        @include('partials.topbar-avatar', ['user' => $tbUser, 'initials' => $tbInitials])
                         <div class="d-none d-sm-block text-start lh-sm">
                             <div class="fw-bold fs-13 text-dark">{{ $tbName }}</div>
                             <div class="fs-11 text-muted">{{ $tbRole }}</div>
@@ -543,7 +540,7 @@
             <div class="kms-modal-body">
                 Apakah Anda yakin ingin mengakhiri sesi dan keluar dari sistem KMS?
                 <div class="logout-user-card">
-                    <div class="avatar-circle">{{ $lmInitials }}</div>
+                    @include('partials.topbar-avatar', ['user' => $tbUser, 'initials' => $lmInitials])
                     <div class="lh-sm">
                         <div class="fw-bold fs-13 text-dark">{{ $lmName }}</div>
                         <div class="fs-11 text-muted">{{ $lmUser?->email }}</div>

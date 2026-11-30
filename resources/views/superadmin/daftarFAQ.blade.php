@@ -9,7 +9,7 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
 
     <!-- Bootstrap 5.3 -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -211,68 +211,7 @@
 
 <div class="d-flex">
     <!-- Sidebar Super Admin -->
-    <aside class="sidebar" id="sidebar">
-        <div>
-            <!-- KMS Brand Header -->
-            <div class="sidebar-brand">
-                <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="sidebar-logo-img">
-            </div>
-
-            <!-- Role Badge -->
-            <div>
-                <span class="role-pill">Ruang Super Admin</span>
-            </div>
-
-            <!-- Navigation Links -->
-            <nav class="nav flex-column">
-                <a href="{{ route('superadmin.dashboard') }}" class="nav-link-custom">
-                    <i class="bi bi-grid"></i>
-                    <span>Dashboard</span>
-                </a>
-                <a href="{{ route('superadmin.daftarFAQ') }}" class="nav-link-custom active">
-                    <i class="bi bi-journal-text"></i>
-                    <span>Daftar FAQ</span>
-                </a>
-                <a href="{{ route('superadmin.kelolaUnit') }}" class="nav-link-custom">
-                    <i class="bi bi-building-gear"></i>
-                    <span>Kelola Unit</span>
-                </a>
-                <a href="{{ route('superadmin.pengguna-akses') }}" class="nav-link-custom">
-                    <i class="bi bi-people"></i>
-                    <span>Pengguna &amp; Akses</span>
-                </a>
-                <a href="{{ route('superadmin.pengaturanSistem') }}" class="nav-link-custom">
-                    <i class="bi bi-sliders"></i>
-                    <span>Pengaturan Sistem</span>
-                </a>
-                <a href="#" class="nav-link-custom">
-                    <i class="bi bi-diagram-3"></i>
-                    <span>Kategori</span>
-                </a>
-                <a href="#" class="nav-link-custom">
-                    <i class="bi bi-graph-up"></i>
-                    <span>Laporan Pencarian</span>
-                </a>
-                <a href="#" class="nav-link-custom">
-                    <i class="bi bi-clock-history"></i>
-                    <span>Riwayat Aktivitas</span>
-                </a>
-            </nav>
-        </div>
-
-        <!-- Bottom Section of Sidebar -->
-        <div>
-            <hr class="sidebar-divider">
-            <a href="{{ route('superadmin.pengaturanAkun') }}" class="nav-link-custom">
-                <i class="bi bi-gear"></i>
-                <span>Pengaturan Akun</span>
-            </a>
-            <a href="javascript:void(0)" onclick="openLogoutModal()" class="nav-link-custom nav-link-logout text-secondary">
-                <i class="bi bi-box-arrow-right"></i>
-                <span>Keluar</span>
-            </a>
-        </div>
-    </aside>
+    @include('partials.superadmin-sidebar', ['activeMenu' => 'daftarFAQ'])
 
     <!-- Overlay mobile -->
     <div class="d-lg-none position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-25 d-none"
@@ -314,13 +253,10 @@
 
             <!-- Right: Notification & Profile -->
             <div class="d-flex align-items-center gap-2 ms-auto">
-                <button type="button" class="top-icon-btn" aria-label="Notifikasi">
-                    <i class="bi bi-bell fs-5"></i>
-                </button>
 
                 <div class="dropdown">
                     <button class="btn btn-link text-decoration-none p-0 d-flex align-items-center gap-2 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <div class="avatar-circle">{{ $tbInitials }}</div>
+                        @include('partials.topbar-avatar', ['user' => $tbUser, 'initials' => $tbInitials])
                         <div class="d-none d-sm-block text-start lh-sm">
                             <div class="fw-bold fs-13 text-dark">{{ $tbName }}</div>
                             <div class="fs-11 text-muted">{{ $tbRole }}</div>
@@ -448,9 +384,7 @@
                         <tbody>
                             @forelse($faqs as $faq)
                                 @php
-                                    $rawLatestVersion = $faq->versions->first();
-                                    $terbitFaqVersion = $faq->versions->first(fn ($v) => strtolower((string) $v->status) === 'terbit');
-                                    $latestVersion = $terbitFaqVersion ?? $rawLatestVersion;
+                                    $latestVersion = $faq->versions->first();
                                     $status        = $latestVersion?->status ?? 'Draf';
                                     $versionLabel  = \App\Models\FaqVersion::formatVersiLabel($latestVersion?->id);
                                     $de            = $faq->dataEntry;
@@ -596,7 +530,7 @@
             <div class="kms-modal-body">
                 Apakah Anda yakin ingin mengakhiri sesi dan keluar dari sistem KMS?
                 <div class="logout-user-card">
-                    <div class="avatar-circle">{{ $lmInitials }}</div>
+                    @include('partials.topbar-avatar', ['user' => $tbUser, 'initials' => $lmInitials])
                     <div class="lh-sm">
                         <div class="fw-bold fs-13 text-dark">{{ $lmName }}</div>
                         <div class="fs-11 text-muted">{{ $lmUser?->email }}</div>
@@ -764,7 +698,7 @@
                 Swal.fire({
                     title: '',
                     html: `
-                        <div class="text-start" style="font-family: 'Plus Jakarta Sans', sans-serif; color: #1E293B;">
+                        <div class="text-start" style="font-family: 'Inter', sans-serif; color: #1E293B;">
                             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2" style="border-bottom: 1px solid #EDE7E1; padding: 0 3rem 0.95rem 0; margin-bottom: 1.15rem;">
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
                                     <span class="badge rounded-pill fw-bold" style="background-color: #85172C; color: #FFFFFF; font-size: 0.78rem; padding: 0.42rem 0.9rem;">${d.id}</span>

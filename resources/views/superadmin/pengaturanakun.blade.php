@@ -6,10 +6,10 @@
     <title>Pengaturan Akun - Ruang Super Admin | KMS</title>
     <link rel="icon" type="image/png" sizes="512x512" href="{{ asset('images/logo/logo-head.png') }}">
 
-    <!-- Google Fonts: Plus Jakarta Sans & Lora -->
+    <!-- Google Fonts: Inter & Lora -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
 
     <!-- Bootstrap 5.3 CSS & Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -37,68 +37,7 @@
 
 <div class="d-flex">
     <!-- Sidebar -->
-    <aside class="sidebar" id="sidebar">
-        <div>
-            <!-- KMS Brand Header -->
-            <div class="sidebar-brand">
-                <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="sidebar-logo-img">
-            </div>
-
-            <!-- Role Badge -->
-            <div>
-                <span class="role-pill">Ruang Super Admin</span>
-            </div>
-
-            <!-- Navigation Links -->
-            <nav class="nav flex-column">
-                <a href="{{ route('superadmin.dashboard') }}" class="nav-link-custom">
-                    <i class="bi bi-grid"></i>
-                    <span>Dashboard</span>
-                </a>
-                <a href="{{ route('superadmin.daftarFAQ') }}" class="nav-link-custom">
-                    <i class="bi bi-journal-text"></i>
-                    <span>Daftar FAQ</span>
-                </a>
-                <a href="{{ route('superadmin.kelolaUnit') }}" class="nav-link-custom">
-                    <i class="bi bi-building-gear"></i>
-                    <span>Kelola Unit</span>
-                </a>
-                <a href="{{ route('superadmin.pengguna-akses') }}" class="nav-link-custom">
-                    <i class="bi bi-people"></i>
-                    <span>Pengguna &amp; Akses</span>
-                </a>
-                <a href="{{ route('superadmin.pengaturanSistem') }}" class="nav-link-custom">
-                    <i class="bi bi-sliders"></i>
-                    <span>Pengaturan Sistem</span>
-                </a>
-                <a href="#" class="nav-link-custom">
-                    <i class="bi bi-diagram-3"></i>
-                    <span>Kategori</span>
-                </a>
-                <a href="#" class="nav-link-custom">
-                    <i class="bi bi-graph-up"></i>
-                    <span>Laporan Pencarian</span>
-                </a>
-                <a href="#" class="nav-link-custom">
-                    <i class="bi bi-clock-history"></i>
-                    <span>Riwayat Aktivitas</span>
-                </a>
-            </nav>
-        </div>
-
-        <!-- Bottom Section of Sidebar -->
-        <div>
-            <hr class="sidebar-divider">
-            <a href="{{ route('superadmin.pengaturanAkun') }}" class="nav-link-custom active">
-                <i class="bi bi-gear"></i>
-                <span>Pengaturan Akun</span>
-            </a>
-            <a href="javascript:void(0)" onclick="openLogoutModal()" class="nav-link-custom nav-link-logout text-secondary">
-                <i class="bi bi-box-arrow-right"></i>
-                <span>Keluar</span>
-            </a>
-        </div>
-    </aside>
+    @include('partials.superadmin-sidebar', ['activeMenu' => 'pengaturanAkun'])
 
     <!-- Overlay for mobile sidebar -->
     <div class="d-lg-none position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-25 d-none" id="sidebarBackdrop" onclick="toggleSidebar()"></div>
@@ -124,13 +63,10 @@
 
             <!-- Right: Notification & Profile -->
             <div class="d-flex align-items-center gap-2 ms-auto">
-                <button type="button" class="top-icon-btn" aria-label="Notifikasi">
-                    <i class="bi bi-bell fs-5"></i>
-                </button>
 
                 <div class="dropdown">
                     <button class="btn btn-link text-decoration-none p-0 d-flex align-items-center gap-2 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <div class="avatar-circle">{{ $initials }}</div>
+                        @include('partials.topbar-avatar', ['user' => $user, 'initials' => $initials])
                         <div class="d-none d-sm-block text-start lh-sm">
                             <div class="fw-bold fs-13 text-dark">{{ $userName }}</div>
                             <div class="fs-11 text-muted">{{ $roleName }}</div>
@@ -183,19 +119,12 @@
                 <div class="col-12 col-lg-4 col-xl-3">
                     <div class="settings-card">
                         <div class="settings-card-body text-center">
-                            <div class="settings-avatar-wrap mb-2">
-                                <div class="settings-avatar-lg mx-auto" id="profileAvatarPreview" data-initials="{{ $initials }}">{{ $initials }}</div>
-                                <input type="file" id="profileAvatarInput" class="d-none" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handleLocalAvatarChange(event)">
-                                <div class="avatar-upload-actions">
-                                    <button type="button" class="btn-avatar-upload" onclick="document.getElementById('profileAvatarInput').click()">
-                                        <i class="bi bi-camera"></i> Ubah Foto
-                                    </button>
-                                    <button type="button" class="btn-avatar-remove d-none" id="btnRemoveAvatar" onclick="removeLocalAvatar()">
-                                        <i class="bi bi-trash3"></i> Hapus
-                                    </button>
-                                </div>
-                                <div class="fs-11 text-muted mt-1">Tersimpan di perangkat Anda</div>
-                            </div>
+                            @include('partials.profile-avatar-card', [
+                                'user'              => $user,
+                                'initials'          => $initials,
+                                'avatarRoute'       => 'superadmin.pengaturanAkun.avatar',
+                                'avatarDeleteRoute' => 'superadmin.pengaturanAkun.avatar.delete',
+                            ])
                             <div class="fw-bold fs-15 text-dark">{{ $user->nama }}</div>
                             <div class="fs-12 text-muted mb-2">{{ $user->email }}</div>
                             <span class="role-pill m-0">{{ $roleName }}</span>
@@ -383,7 +312,7 @@
             <div class="kms-modal-body">
                 Apakah Anda yakin ingin mengakhiri sesi dan keluar dari sistem KMS?
                 <div class="logout-user-card">
-                    <div class="avatar-circle">{{ $initials }}</div>
+                    @include('partials.topbar-avatar', ['user' => $user, 'initials' => $initials])
                     <div class="lh-sm">
                         <div class="fw-bold fs-13 text-dark">{{ $userName }}</div>
                         <div class="fs-11 text-muted">{{ $userEmail }}</div>
@@ -448,65 +377,6 @@
         input.type = show ? 'text' : 'password';
         btn.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
     }
-
-    const LOCAL_AVATAR_KEY = 'kms_local_avatar_user_{{ $user->id }}';
-
-    function renderLocalAvatar() {
-        const savedDataUrl = localStorage.getItem(LOCAL_AVATAR_KEY);
-        const mainAvatar = document.getElementById('profileAvatarPreview');
-        const removeBtn = document.getElementById('btnRemoveAvatar');
-        const initials = mainAvatar ? mainAvatar.getAttribute('data-initials') : '{{ $initials }}';
-
-        if (mainAvatar) {
-            if (savedDataUrl) {
-                mainAvatar.innerHTML = '<img src="' + savedDataUrl + '" alt="Foto Profil">';
-                if (removeBtn) removeBtn.classList.remove('d-none');
-            } else {
-                mainAvatar.textContent = initials;
-                if (removeBtn) removeBtn.classList.add('d-none');
-            }
-        }
-
-        document.querySelectorAll('.avatar-circle').forEach(function (el) {
-            if (savedDataUrl) {
-                el.innerHTML = '<img src="' + savedDataUrl + '" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
-            } else {
-                el.textContent = initials;
-            }
-        });
-    }
-
-    function handleLocalAvatarChange(event) {
-        const file = event.target.files && event.target.files[0];
-        if (!file) return;
-        if (!file.type.startsWith('image/')) {
-            alert('Pilih file gambar (JPG, PNG, WEBP, atau GIF).');
-            return;
-        }
-        if (file.size > 2 * 1024 * 1024) {
-            alert('Ukuran gambar maksimal 2 MB.');
-            return;
-        }
-        const reader = new FileReader();
-        reader.onload = function (e) {
-            try {
-                localStorage.setItem(LOCAL_AVATAR_KEY, e.target.result);
-                renderLocalAvatar();
-            } catch (err) {
-                alert('Gagal menyimpan gambar di browser. Pilih gambar dengan ukuran lebih kecil.');
-            }
-        };
-        reader.readAsDataURL(file);
-    }
-
-    function removeLocalAvatar() {
-        localStorage.removeItem(LOCAL_AVATAR_KEY);
-        const input = document.getElementById('profileAvatarInput');
-        if (input) input.value = '';
-        renderLocalAvatar();
-    }
-
-    document.addEventListener('DOMContentLoaded', renderLocalAvatar);
 </script>
 </body>
 </html>

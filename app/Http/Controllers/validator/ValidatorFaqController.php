@@ -33,6 +33,9 @@ class ValidatorFaqController extends Controller
 
     private function routePrefix(?Request $request = null): string
     {
+        if ($request?->routeIs('superadmin.*') || Auth::user()?->isAdmin()) {
+            return 'superadmin.';
+        }
         return $this->isUnitContext($request) ? 'validator.unit.' : 'validator.';
     }
 

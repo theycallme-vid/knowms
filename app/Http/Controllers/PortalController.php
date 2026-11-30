@@ -23,17 +23,56 @@ class PortalController extends Controller
      * nama fakultasnya pada daftar di bawah ini.
      */
     public const FAKULTAS_MAP = [
-        '16' => 'Fakultas Teknik',
-        // --- Template Fakultas Lainnya (Silakan disesuaikan kodenya) ---
         '11' => 'Fakultas Farmasi',
         '12' => 'Fakultas Hukum',
         '13' => 'Fakultas Bisnis dan Ekonomika',
-        '15' => 'Fakultas Psikologi',
-        '17' => 'Fakultas Teknobiologi',
-        '18' => 'Fakultas Kedokteran',
-        '19' => 'Fakultas Industri Kreatif',
         '14' => 'Politeknik Ubaya',
+        '15' => 'Fakultas Psikologi',
+        '16' => 'Fakultas Teknik',
+        '17' => 'Fakultas Teknobiologi',
+        '18' => 'Fakultas Industri Kreatif',
+        '19' => 'Fakultas Kedokteran',
     ];
+
+    /**
+     * Menampilkan halaman Tentang KMS (dengan konteks identitas Mahasiswa atau Guest).
+     */
+    public function tentangKms()
+    {
+        return view('public.tentang-kms', $this->resolvePublicPageContext());
+    }
+
+    /**
+     * Menampilkan halaman Panduan Penggunaan KMS (dengan konteks identitas Mahasiswa atau Guest).
+     */
+    public function panduanPenggunaan()
+    {
+        return view('public.panduan-penggunaan', $this->resolvePublicPageContext());
+    }
+
+    private function resolvePublicPageContext(): array
+    {
+        $isGuest = session('is_guest') === true
+            || session('nama_fakultas') === 'Guest'
+            || !session('kode_fakultas');
+
+        $kodeFakultas = session('kode_fakultas');
+        $namaFakultas = session('nama_fakultas');
+        if (!$namaFakultas && $kodeFakultas) {
+            $namaFakultas = self::FAKULTAS_MAP[$kodeFakultas] ?? ('Fakultas (Kode ' . $kodeFakultas . ')');
+        }
+
+        $kodeAngkatan  = session('kode_angkatan');
+        $tahunAngkatan = session('tahun_angkatan') ?: ($kodeAngkatan ? ('20' . $kodeAngkatan) : null);
+
+        return [
+            'isGuest'         => $isGuest,
+            'namaFakultas'    => $isGuest ? 'Tamu' : ($namaFakultas ?: 'Umum (Semua Fakultas)'),
+            'tahunAngkatan'   => $isGuest ? null : $tahunAngkatan,
+            'homeUrl'         => $isGuest ? route('guest.faq') : route('mahasiswa.faq'),
+            'endSessionUrl'   => $isGuest ? route('guest.end-session') : route('portal.end-session'),
+        ];
+    }
 
     /**
      * Menampilkan halaman Portal Mahasiswa

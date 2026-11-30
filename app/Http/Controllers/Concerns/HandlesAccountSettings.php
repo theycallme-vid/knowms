@@ -23,6 +23,7 @@ trait HandlesAccountSettings
 
     public function index()
     {
+        \App\Models\User::ensureAvatarColumn();
         $user = Auth::user()->load(['role', 'direktorat']);
 
         return view($this->settingsView(), [
@@ -78,6 +79,65 @@ trait HandlesAccountSettings
 
         return redirect()->route($this->settingsRoute(), ['tab' => 'keamanan'])
             ->with('success', 'Kata sandi berhasil diperbarui.');
+    }
+
+    public function updateAvatar(Request $request)
+    {
+        \App\Models\User::ensureAvatarColumn();
+        $user = Auth::user();
+
+        $request->validateWithBag('avatar', [
+            'avatar' => ['required', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:2048'],
+        ], [
+            'avatar.required' => 'Pilih foto profil terlebih dahulu.',
+            'avatar.image'    => 'File harus berupa gambar.',
+            'avatar.mimes'    => 'Format foto harus JPG, PNG, WEBP, atau GIF.',
+            'avatar.max'      => 'Ukuran foto maksimal 2 MB.',
+        ]);
+
+        $dir = public_path('uploads/avatars');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        // Hapus foto lama milik user jika ada
+        $this->removeStoredAvatarFile($user->avatar);
+
+        $file = $request->file('avatar');
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+        $filename = 'user_' . $user->id . '_' . time() . '.' . $ext;
+        $file->move($dir, $filename);
+
+        $user->avatar = 'uploads/avatars/' . $filename;
+        $user->save();
+
+        return redirect()->route($this->settingsRoute())
+            ->with('success', 'Foto profil berhasil disimpan ke akun Anda.');
+    }
+
+    public function deleteAvatar()
+    {
+        \App\Models\User::ensureAvatarColumn();
+        $user = Auth::user();
+
+        $this->removeStoredAvatarFile($user->avatar);
+        $user->avatar = null;
+        $user->save();
+
+        return redirect()->route($this->settingsRoute())
+            ->with('success', 'Foto profil berhasil dihapus.');
+    }
+
+    private function removeStoredAvatarFile(?string $relativePath): void
+    {
+        $clean = ltrim(trim((string) $relativePath), '/');
+        if ($clean === '' || !str_starts_with($clean, 'uploads/avatars/')) {
+            return;
+        }
+        $fullPath = public_path($clean);
+        if (is_file($fullPath)) {
+            @unlink($fullPath);
+        }
     }
 }
 

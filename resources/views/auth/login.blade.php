@@ -90,7 +90,7 @@
             </main>
 
             <footer class="right-footer">
-                &copy; {{ date('Y') }} KMS &middot; <a href="#">Layanan informasi akademik</a> &middot; <a href="#">Kebijakan privasi</a>
+                &copy; {{ date('Y') }} KMS &middot; <a href="#">Layanan informasi akademik</a>
             </footer>
         </div>
     </div>

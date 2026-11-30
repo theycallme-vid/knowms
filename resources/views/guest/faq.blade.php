@@ -317,17 +317,25 @@
                                         <i class="bi bi-arrow-up-right fs-13"></i>
                                     </a>
                                 @endif
-                                <!-- Feedback Section -->
-                                <div class="d-flex justify-content-between align-items-center pt-2 border-top border-light fs-11 text-muted">
-                                    <span>Apakah jawaban ini membantu?</span>
-                                    <span class="d-flex gap-3">
-                                        <button type="button" class="btn btn-link p-0 fs-12 text-decoration-none fw-semibold" style="color: var(--brand-maroon);" onclick="submitFaqFeedback('{{ $realFaqId }}', 1, this); return false;">
-                                            <i class="bi bi-hand-thumbs-up me-1"></i>Ya, membantu
-                                        </button>
-                                        <button type="button" class="btn btn-link p-0 fs-12 text-decoration-none text-muted" onclick="submitFaqFeedback('{{ $realFaqId }}', 0, this); return false;">
-                                            <i class="bi bi-hand-thumbs-down me-1"></i>Belum
-                                        </button>
-                                    </span>
+                                <!-- Baris Bawah: Pojok Kiri = Riwayat Versi Jawaban, Kanan = Apakah jawaban ini membantu? + Tombol -->
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top border-light fs-11 text-muted">
+                                    <a href="{{ route('mahasiswa.faq.riwayat', $realFaqId) }}"
+                                       class="btn-history-version text-decoration-none">
+                                        <i class="bi bi-clock-history"></i>
+                                        <span>Riwayat Versi Jawaban</span>
+                                    </a>
+
+                                    <div class="d-flex flex-wrap align-items-center gap-3 ms-auto">
+                                        <span class="text-muted fs-12">Apakah jawaban ini membantu?</span>
+                                        <span class="d-inline-flex align-items-center gap-3">
+                                            <button type="button" class="btn btn-link p-0 fs-12 text-decoration-none fw-semibold" style="color: var(--brand-maroon);" onclick="submitFaqFeedback('{{ $realFaqId }}', 1, this); return false;">
+                                                <i class="bi bi-hand-thumbs-up me-1"></i>Ya, membantu
+                                            </button>
+                                            <button type="button" class="btn btn-link p-0 fs-12 text-decoration-none text-muted" onclick="submitFaqFeedback('{{ $realFaqId }}', 0, this); return false;">
+                                                <i class="bi bi-hand-thumbs-down me-1"></i>Belum
+                                            </button>
+                                        </span>
+                                    </div>
                                 </div>
                             @elseif($f['id'] === 1)
                                 <p class="fs-13 text-secondary mb-3 mt-1" style="line-height: 1.6;">
@@ -455,9 +463,8 @@
         <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 pb-3 border-bottom border-light">
 
             <div class="d-flex gap-4">
-                <a href="#" class="footer-link">Tentang KMS</a>
-                <a href="#" class="footer-link">Panduan penggunaan</a>
-                <a href="#" class="footer-link">Kebijakan privasi</a>
+                <a href="{{ route('public.tentang') }}" class="footer-link">Tentang KMS</a>
+                <a href="{{ route('public.panduan') }}" class="footer-link">Panduan penggunaan</a>
             </div>
         </div>
 
@@ -600,6 +607,25 @@
         cursor: not-allowed;
         box-shadow: none;
         background-color: #F8FAFC;
+    }
+    .btn-history-version {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.35rem 0.85rem;
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: #85172C;
+        background-color: #FDF7F8;
+        border: 1px solid #F3DCE0;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .btn-history-version:hover {
+        background-color: #FCECEF;
+        border-color: #E5B8C0;
+        color: #6B1122;
     }
     .faq-pagination-bar {
         display: flex;

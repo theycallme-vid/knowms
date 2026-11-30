@@ -7,10 +7,10 @@
     <title>Kelola Unit / Direktorat - Ruang {{ !empty($isSuperAdmin) ? 'Super Admin' : 'Validator' }} | KMS</title>
     <link rel="icon" type="image/png" sizes="512x512" href="{{ asset('images/logo/logo-head.png') }}">
 
-    <!-- Google Fonts: Plus Jakarta Sans & Lora -->
+    <!-- Google Fonts: Inter & Lora -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
 
     <!-- Bootstrap 5.3 CSS & Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -44,49 +44,7 @@
 
 <div class="d-flex">
     @if(!empty($isSuperAdmin))
-        <aside class="sidebar" id="sidebar">
-            <div>
-                <div class="sidebar-brand">
-                    <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS" class="sidebar-logo-img">
-                </div>
-                <div>
-                    <span class="role-pill">Ruang Super Admin</span>
-                </div>
-                <nav class="nav flex-column">
-                    <a href="{{ route('superadmin.dashboard') }}" class="nav-link-custom">
-                        <i class="bi bi-grid"></i>
-                        <span>Dashboard</span>
-                    </a>
-                    <a href="{{ route('superadmin.daftarFAQ') }}" class="nav-link-custom">
-                        <i class="bi bi-journal-text"></i>
-                        <span>Daftar FAQ</span>
-                    </a>
-                    <a href="{{ route('superadmin.kelolaUnit') }}" class="nav-link-custom active">
-                        <i class="bi bi-building-gear"></i>
-                        <span>Kelola Unit</span>
-                    </a>
-                    <a href="{{ route('superadmin.pengguna-akses') }}" class="nav-link-custom">
-                        <i class="bi bi-people"></i>
-                        <span>Pengguna &amp; Akses</span>
-                    </a>
-                    <a href="{{ route('superadmin.pengaturanSistem') }}" class="nav-link-custom">
-                        <i class="bi bi-sliders"></i>
-                        <span>Pengaturan Sistem</span>
-                    </a>
-                </nav>
-            </div>
-            <div>
-                <hr class="sidebar-divider">
-                <a href="{{ route('superadmin.pengaturanAkun') }}" class="nav-link-custom">
-                    <i class="bi bi-gear"></i>
-                    <span>Pengaturan Akun</span>
-                </a>
-                <a href="javascript:void(0)" onclick="openLogoutModal()" class="nav-link-custom nav-link-logout text-secondary">
-                    <i class="bi bi-box-arrow-right"></i>
-                    <span>Keluar</span>
-                </a>
-            </div>
-        </aside>
+        @include('partials.superadmin-sidebar', ['activeMenu' => 'kelola-unit'])
     @else
         @include('partials.validator-sidebar', ['activeMenu' => 'kelola-unit'])
     @endif
@@ -111,13 +69,10 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 ms-auto">
-                <button type="button" class="top-icon-btn" aria-label="Notifikasi">
-                    <i class="bi bi-bell fs-5"></i>
-                </button>
 
                 <div class="dropdown">
                     <button class="btn btn-link text-decoration-none p-0 d-flex align-items-center gap-2 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <div class="avatar-circle">{{ $tbInitials }}</div>
+                        @include('partials.topbar-avatar', ['user' => $tbUser, 'initials' => $tbInitials])
                         <div class="d-none d-sm-block text-start lh-sm">
                             <div class="fw-bold fs-13 text-dark">{{ $tbName }}</div>
                             <div class="fs-11 text-muted">{{ $tbRole }} &middot; {{ $tbUnitName }}</div>
@@ -207,16 +162,16 @@
                 </div>
 
                 <div class="table-responsive-custom">
-                    <table class="table custom-user-table align-middle" id="unitTable">
+                    <table class="table custom-user-table align-middle" id="unitTable" style="font-size: 0.92rem;">
                         <thead>
                             <tr>
-                                <th style="width: 5%;" class="text-start">NO</th>
-                                <th style="width: 35%;" class="text-start">NAMA UNIT / DIREKTORAT</th>
-                                <th style="width: 12%;" class="text-center">VALIDATOR</th>
-                                <th style="width: 12%;" class="text-center">DATA ENTRY</th>
-                                <th style="width: 11%;" class="text-center">TOTAL FAQ</th>
-                                <th style="width: 11%;" class="text-center">STATUS</th>
-                                <th style="width: 14%;" class="text-end">AKSI</th>
+                                <th style="width: 5%; font-size: 0.8rem; padding-top: 0.9rem; padding-bottom: 0.9rem;" class="text-start">NO</th>
+                                <th style="width: 35%; font-size: 0.8rem; padding-top: 0.9rem; padding-bottom: 0.9rem;" class="text-start">NAMA UNIT / DIREKTORAT</th>
+                                <th style="width: 12%; font-size: 0.8rem; padding-top: 0.9rem; padding-bottom: 0.9rem;" class="text-center">VALIDATOR</th>
+                                <th style="width: 12%; font-size: 0.8rem; padding-top: 0.9rem; padding-bottom: 0.9rem;" class="text-center">DATA ENTRY</th>
+                                <th style="width: 11%; font-size: 0.8rem; padding-top: 0.9rem; padding-bottom: 0.9rem;" class="text-center">TOTAL FAQ</th>
+                                <th style="width: 11%; font-size: 0.8rem; padding-top: 0.9rem; padding-bottom: 0.9rem;" class="text-center">STATUS</th>
+                                <th style="width: 14%; font-size: 0.8rem; padding-top: 0.9rem; padding-bottom: 0.9rem;" class="text-end">AKSI</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -226,40 +181,40 @@
                                     data-nama="{{ $dir->nama }}"
                                     data-is-pusat="{{ $dir->is_pusat ? '1' : '0' }}"
                                     data-is-active="{{ $dir->is_active ? '1' : '0' }}">
-                                    <td class="text-muted fw-semibold fs-12 text-start">{{ $idx + 1 }}</td>
-                                    <td class="text-start">
+                                    <td class="text-muted fw-semibold fs-13 text-start py-3">{{ $idx + 1 }}</td>
+                                    <td class="text-start py-3">
                                         <div class="d-flex align-items-center gap-3">
-                                            <div class="avatar-user-table flex-shrink-0" style="{{ $dir->is_pusat ? 'background-color:#FCEEEF;color:#85172C;' : 'background-color:#EFF6FF;color:#1D4ED8;' }}">
+                                            <div class="avatar-user-table flex-shrink-0" style="width: 40px; height: 40px; font-size: 1rem; {{ $dir->is_pusat ? 'background-color:#FCEEEF;color:#85172C;' : 'background-color:#EFF6FF;color:#1D4ED8;' }}">
                                                 <i class="bi {{ $dir->is_pusat ? 'bi-bank2' : 'bi-building' }}"></i>
                                             </div>
                                             <div>
-                                                <div class="fw-bold fs-13 text-dark">{{ $dir->nama }}</div>
+                                                <div class="fw-bold fs-14 text-dark">{{ $dir->nama }}</div>
                                             </div>
                                         </div>
                                     </td>
-                                    <td class="text-center">
-                                        <span class="fw-semibold fs-13 text-dark">{{ $dir->validators_count ?? 0 }}</span>
-                                        <span class="fs-11 text-muted">akun</span>
+                                    <td class="text-center py-3">
+                                        <span class="fw-semibold fs-14 text-dark">{{ $dir->validators_count ?? 0 }}</span>
+                                        <span class="fs-13 text-muted">akun</span>
                                     </td>
-                                    <td class="text-center">
-                                        <span class="fw-semibold fs-13 text-dark">{{ $dir->data_entries_count ?? 0 }}</span>
-                                        <span class="fs-11 text-muted">akun</span>
+                                    <td class="text-center py-3">
+                                        <span class="fw-semibold fs-14 text-dark">{{ $dir->data_entries_count ?? 0 }}</span>
+                                        <span class="fs-13 text-muted">akun</span>
                                     </td>
-                                    <td class="text-center">
-                                        <span class="fw-semibold fs-13 text-dark">{{ $dir->faqs_count ?? 0 }}</span>
+                                    <td class="text-center py-3">
+                                        <span class="fw-semibold fs-14 text-dark">{{ $dir->faqs_count ?? 0 }}</span>
                                     </td>
-                                    <td class="text-center">
+                                    <td class="text-center py-3">
                                         @if($dir->is_active)
-                                            <span class="badge-role" style="background-color: #059669; color: #FFFFFF;">
+                                            <span class="badge-role fs-12 px-3 py-1" style="background-color: #059669; color: #FFFFFF;">
                                                 <span class="badge-status-dot bg-white"></span> Aktif
                                             </span>
                                         @else
-                                            <span class="badge-role" style="background-color: #64748B; color: #FFFFFF;">
+                                            <span class="badge-role fs-12 px-3 py-1" style="background-color: #64748B; color: #FFFFFF;">
                                                 <span class="badge-status-dot bg-white"></span> Nonaktif
                                             </span>
                                         @endif
                                     </td>
-                                    <td class="text-end">
+                                    <td class="text-end py-3">
                                         <div class="d-inline-flex align-items-center justify-content-end gap-2">
                                             <button type="button" class="btn-action btn-action-edit" onclick="openEditUnitModal(this)" title="Ubah Unit & Status">
                                                 <i class="bi bi-pencil"></i>
@@ -400,7 +355,7 @@
             <div class="kms-modal-body">
                 Apakah Anda yakin ingin mengakhiri sesi dan keluar dari sistem KMS?
                 <div class="logout-user-card">
-                    <div class="avatar-circle">{{ $tbInitials }}</div>
+                    @include('partials.topbar-avatar', ['user' => $tbUser, 'initials' => $tbInitials])
                     <div class="lh-sm">
                         <div class="fw-bold fs-13 text-dark">{{ $tbName }}</div>
                         <div class="fs-11 text-muted">{{ $tbEmail }}</div>

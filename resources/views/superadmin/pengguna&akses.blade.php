@@ -7,10 +7,10 @@
     <title>Pengguna & Akses - Ruang {{ auth()->user()?->getRoleName() ?: 'Super Admin' }} | KMS</title>
     <link rel="icon" type="image/png" sizes="512x512" href="{{ asset('images/logo/logo-head.png') }}">
 
-    <!-- Google Fonts: Plus Jakarta Sans & Lora -->
+    <!-- Google Fonts: Inter & Lora -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
 
     <!-- Bootstrap 5.3 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -60,61 +60,7 @@
     @if($currentUserRole === 'Validator')
         @include('partials.validator-sidebar', ['activeMenu' => 'pengguna-akses'])
     @else
-        <aside class="sidebar" id="sidebar">
-            <div>
-                <div class="sidebar-brand">
-                    <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="sidebar-logo-img">
-                </div>
-                <div>
-                    <span class="role-pill">Ruang Super Admin</span>
-                </div>
-                <nav class="nav flex-column">
-                    <a href="{{ route('superadmin.dashboard') }}" class="nav-link-custom">
-                        <i class="bi bi-grid"></i>
-                        <span>Dashboard</span>
-                    </a>
-                    <a href="{{ route('superadmin.daftarFAQ') }}" class="nav-link-custom">
-                        <i class="bi bi-journal-text"></i>
-                        <span>Daftar FAQ</span>
-                    </a>
-                    <a href="{{ route('superadmin.kelolaUnit') }}" class="nav-link-custom">
-                        <i class="bi bi-building-gear"></i>
-                        <span>Kelola Unit</span>
-                    </a>
-                    <a href="{{ route('superadmin.pengguna-akses') }}" class="nav-link-custom active">
-                        <i class="bi bi-people"></i>
-                        <span>Pengguna &amp; Akses</span>
-                    </a>
-                    <a href="{{ route('superadmin.pengaturanSistem') }}" class="nav-link-custom">
-                        <i class="bi bi-sliders"></i>
-                        <span>Pengaturan Sistem</span>
-                    </a>
-                    <a href="#" class="nav-link-custom">
-                        <i class="bi bi-diagram-3"></i>
-                        <span>Kategori</span>
-                    </a>
-                    <a href="#" class="nav-link-custom">
-                        <i class="bi bi-graph-up"></i>
-                        <span>Laporan Pencarian</span>
-                    </a>
-                    <a href="#" class="nav-link-custom">
-                        <i class="bi bi-clock-history"></i>
-                        <span>Riwayat Aktivitas</span>
-                    </a>
-                </nav>
-            </div>
-            <div>
-                <hr class="sidebar-divider">
-                <a href="{{ route('superadmin.pengaturanAkun') }}" class="nav-link-custom">
-                    <i class="bi bi-gear"></i>
-                    <span>Pengaturan Akun</span>
-                </a>
-                <a href="javascript:void(0)" onclick="openLogoutModal()" class="nav-link-custom nav-link-logout text-secondary">
-                    <i class="bi bi-box-arrow-right"></i>
-                    <span>Keluar</span>
-                </a>
-            </div>
-        </aside>
+        @include('partials.superadmin-sidebar', ['activeMenu' => 'pengguna-akses'])
     @endif
 
     <!-- Overlay for mobile sidebar -->
@@ -152,13 +98,10 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 ms-auto">
-                <button type="button" class="top-icon-btn" aria-label="Notifikasi">
-                    <i class="bi bi-bell fs-5"></i>
-                </button>
 
                 <div class="dropdown">
                     <button class="btn btn-link text-decoration-none p-0 d-flex align-items-center gap-2 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <div class="avatar-circle">{{ $tbInitials }}</div>
+                        @include('partials.topbar-avatar', ['user' => $authUser, 'initials' => $tbInitials])
                         <div class="d-none d-sm-block text-start lh-sm">
                             <div class="fw-bold fs-13 text-dark">{{ $tbName }}</div>
                             <div class="fs-11 text-muted">{{ $tbRole }} &middot; {{ $callerUnitName }}</div>
@@ -226,15 +169,6 @@
             <!-- Page Header Area -->
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
                 <div>
-                    <div class="date-badge">
-                        @if($isValidatorUnit)
-                            RUANG VALIDATOR UNIT &middot; {{ strtoupper($callerUnitName) }}
-                        @elseif($isValidatorAdmik)
-                            RUANG PENELAAH PUSAT &middot; DIREKTORAT AKADEMIK
-                        @else
-                            MANAJEMEN PENGGUNA &amp; AKSES SISTEM
-                        @endif
-                    </div>
                     <h1 class="page-title mb-1">{{ $isValidatorUnit ? 'Pengguna & Akses Unit' : 'Pengguna & Akses' }}</h1>
                     <p class="text-muted fs-13 mb-0">
                         @if($isValidatorUnit)
@@ -998,7 +932,7 @@
             <div class="kms-modal-body">
                 Apakah Anda yakin ingin mengakhiri sesi dan keluar dari sistem KMS?
                 <div class="logout-user-card">
-                    <div class="avatar-circle">{{ $tbInitials }}</div>
+                    @include('partials.topbar-avatar', ['user' => $authUser, 'initials' => $tbInitials])
                     <div class="lh-sm">
                         <div class="fw-bold fs-13 text-dark">{{ $tbName }}</div>
                         <div class="fs-11 text-muted">{{ $tbEmail }}</div>
