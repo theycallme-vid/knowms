@@ -345,16 +345,33 @@ body {
 }
 
 /* Action List Item (Dashboard) */
+.min-w-0 {
+    min-width: 0 !important;
+}
+
 .quick-action-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.625rem 0.75rem;
+    gap: 0.5rem;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0.55rem 0.625rem;
     border-radius: 12px;
     text-decoration: none;
     color: inherit;
     transition: all 0.15s ease;
     margin-bottom: 0.5rem;
+}
+
+.quick-action-item > div:first-child {
+    flex: 1 1 0%;
+    min-width: 0;
+}
+
+.quick-action-item > i {
+    flex-shrink: 0;
 }
 
 .quick-action-item:hover {
@@ -1064,6 +1081,394 @@ body {
     color: var(--text-heading);
 }
 
+/* Executive Dashboard Enhancements (Manager ADMIK) */
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-card-link {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+    text-decoration: none;
+    color: inherit;
+    transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.stat-card-link:hover {
+    border-color: #CBD5E1;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05);
+    transform: translateY(-1px);
+    color: inherit;
+}
+
+.exec-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.26rem 0.65rem;
+    border-radius: 9999px;
+    font-size: 0.71rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.exec-pill-success {
+    background-color: #ECFDF5;
+    color: #047857;
+    border: 1px solid #A7F3D0;
+}
+
+.exec-pill-warning {
+    background-color: #FFFBEB;
+    color: #B45309;
+    border: 1px solid #FDE68A;
+}
+
+.exec-pill-danger {
+    background-color: #FEF2F2;
+    color: #B91C1C;
+    border: 1px solid #FECACA;
+}
+
+.exec-pill-neutral {
+    background-color: #F1F5F9;
+    color: #475569;
+    border: 1px solid #E2E8F0;
+}
+
+/* 1.1 Knowledge Gap List */
+.gap-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid #F1F5F9;
+    border-radius: 12px;
+    background-color: #FCFDFD;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.gap-row:hover {
+    background-color: #FFFFFF;
+    border-color: #E2E8F0;
+}
+
+.gap-action-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.24rem 0.55rem;
+    border-radius: 9999px;
+    font-size: 0.71rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid #E2E8F0;
+    background-color: #FFFFFF;
+    color: #334155;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.gap-action-chip:hover {
+    border-color: var(--brand-maroon);
+    color: var(--brand-maroon);
+    background-color: var(--brand-maroon-soft);
+}
+
+/* 1.2 Pipeline Stage & Unit Bottleneck Rows */
+.pipeline-stage-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 12px;
+    border: 1px solid #F1F5F9;
+    background-color: #FAFBFD;
+    text-decoration: none;
+    color: inherit;
+    transition: all 0.15s ease;
+}
+
+.pipeline-stage-item:hover {
+    background-color: #FFFFFF;
+    border-color: #CBD5E1;
+    color: inherit;
+}
+
+.unit-queue-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.48rem 0.65rem;
+    border-radius: 10px;
+    text-decoration: none;
+    color: inherit;
+    transition: background-color 0.15s ease;
+}
+
+.unit-queue-row:hover {
+    background-color: #F8FAFC;
+    color: inherit;
+}
+
+/* #4 Donut & Legend Overflow Guard */
+.health-chart-wrap {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.health-donut-box {
+    width: 112px;
+    height: 112px;
+    flex-shrink: 0;
+    position: relative;
+}
+
+.health-legend-list {
+    flex: 1 1 0%;
+    min-width: 0;
+}
+
+.health-legend-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.24rem 0;
+    font-size: 0.75rem;
+}
+
+.health-legend-label {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.health-legend-label > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.health-legend-count {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-heading);
+    font-weight: 700;
+}
+
+/* Segmented Card Tabs & Popular Topic Leaderboard */
+.kms-seg-tabs {
+    background-color: #F3F2EC;
+    border: 1px solid #E5E3DC;
+    border-radius: 9999px;
+    padding: 3px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-wrap: wrap;
+}
+
+.kms-seg-btn {
+    border: 0;
+    background: transparent;
+    color: #64748B;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.3rem 0.72rem;
+    border-radius: 9999px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+}
+
+.kms-seg-btn:hover {
+    color: var(--text-heading);
+}
+
+.kms-seg-btn.active {
+    background-color: #FFFFFF;
+    color: var(--brand-maroon);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.insight-tab-pane {
+    min-height: 215px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.topic-rank-row {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    padding: 0.48rem 0.65rem;
+    border-radius: 10px;
+    transition: background-color 0.15s ease;
+}
+
+.topic-rank-row:hover {
+    background-color: #F8FAFC;
+    color: inherit;
+}
+
+.topic-rank-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background-color: #F1F5F9;
+    color: #475569;
+    font-size: 0.68rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.topic-rank-row:first-child .topic-rank-num {
+    background-color: var(--brand-maroon-soft);
+    color: var(--brand-maroon);
+}
+
+.topic-bar-track {
+    height: 5px;
+    border-radius: 9999px;
+    background-color: #F1F5F9;
+    overflow: hidden;
+    margin-top: 0.32rem;
+}
+
+.topic-bar-fill {
+    height: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #85172C 0%, #B91C1C 100%);
+}
+
+/* Custom Analytic Explorer (Manager ADMIK) */
+.explorer-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    background-color: #FAF9F5;
+    border: 1px solid #EAEAE4;
+    border-radius: 12px;
+    margin-bottom: 0.85rem;
+}
+
+.explorer-select {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-heading);
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 9px;
+    padding: 0.42rem 1.85rem 0.42rem 0.7rem;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    cursor: pointer;
+    min-width: 0;
+}
+
+.explorer-select:focus {
+    border-color: var(--brand-maroon);
+    box-shadow: 0 0 0 3px rgba(133, 23, 44, 0.1);
+}
+
+.explorer-select-metric {
+    flex: 1 1 220px;
+}
+
+.explorer-select-period {
+    flex: 0 1 165px;
+}
+
+.explorer-btn-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.42rem 0.75rem;
+    border-radius: 9px;
+    border: 1px solid #E2E8F0;
+    background-color: #FFFFFF;
+    color: var(--text-body);
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.explorer-btn-toggle:hover {
+    border-color: var(--brand-maroon);
+    color: var(--brand-maroon);
+    background-color: var(--brand-maroon-soft);
+}
+
+.explorer-date-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.7rem;
+    background-color: #FFFDFB;
+    border: 1px dashed #CBD5E1;
+    border-radius: 10px;
+    margin-bottom: 0.85rem;
+}
+
+.explorer-date-input {
+    font-size: 0.76rem;
+    color: var(--text-heading);
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    padding: 0.3rem 0.5rem;
+    background-color: #FFFFFF;
+}
+
+.explorer-view-switch {
+    background-color: #F3F2EC;
+    border: 1px solid #E5E3DC;
+    border-radius: 9999px;
+    padding: 3px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.explorer-stage {
+    min-height: 225px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+/* 1.3 Compact Call Summary Strip */
+.call-mini-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.call-mini-cell {
+    background-color: #FAF9F5;
+    border: 1px solid #EAEAE4;
+    border-radius: 10px;
+    padding: 0.5rem 0.45rem;
+    text-align: center;
+}
+
 /* Responsive Sidebar Drawer */
 @media (max-width: 991.98px) {
     .sidebar {
@@ -1080,5 +1485,15 @@ body {
     }
     .content-area {
         padding: 1rem 1rem 2rem;
+    }
+}
+
+@media (max-width: 420px) {
+    .health-chart-wrap {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .health-donut-box {
+        margin: 0 auto;
     }
 }

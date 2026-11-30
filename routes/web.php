@@ -101,13 +101,17 @@ Route::middleware('auth')->group(function () {
 
 // SUPER ADMIN ROUTES
 Route::middleware(['auth', 'role:Super Admin'])->group(function () {
-    // Dashboard Super Admin
+    // Dashboard Super Admin & Eksplorasi Analitik Kustom
     Route::get('/admin/dashboard', [PenggunaAksesController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/superadmin/dashboard', [PenggunaAksesController::class, 'dashboard'])->name('superadmin.dashboard');
+    Route::get('/superadmin/dashboard/explorer', [PenggunaAksesController::class, 'dashboardExplorer'])
+        ->middleware('throttle:60,1')
+        ->name('superadmin.dashboard.explorer');
 
-    // Daftar FAQ Super Admin (Read-Only Monitoring)
+    // Daftar FAQ Super Admin (Monitoring + Hak Override Manager ADMIK)
     Route::get('/superadmin/daftar-faq', [ValidatorFaqController::class, 'index'])->name('superadmin.daftarFAQ');
     Route::get('/superadmin/faq/{id}/detail', [ValidatorFaqController::class, 'show'])->name('superadmin.faq.show');
+    Route::post('/superadmin/faq/{id}/status', [ValidatorFaqController::class, 'updateStatus'])->name('superadmin.faq.updateStatus');
 
     // Daftar Kata Kunci & Sumber Pustaka Super Admin (Sama seperti Validator)
     Route::get('/superadmin/kata-kunci', [ValidatorFaqController::class, 'kataKunciIndex'])->name('superadmin.katakunci');

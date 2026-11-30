@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PortalController;
 use App\Models\Direktorat;
 use App\Models\Faq;
 use App\Models\FaqVersion;
@@ -15,6 +16,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -40,29 +42,101 @@ class PenggunaAksesController extends Controller
             $totalFaq = $allFaqs->count();
             $faqThisMonth = $allFaqs->filter(fn ($f) => $f->created_at && $f->created_at->timezone('Asia/Jakarta')->isSameMonth($nowJkt))->count();
 
+            $allDirs = Direktorat::orderByDesc('is_pusat')->orderBy('nama')->get();
+            $pusatDirId = (int) ($allDirs->firstWhere('is_pusat', true)?->id ?? 1);
+            $activeUnitsCount = $allDirs->filter(fn ($d) => (bool) ($d->is_active ?? true))->count();
+
+            $unitStatsMap = [];
+            foreach ($allDirs as $dir) {
+                $unitStatsMap[(int) $dir->id] = [
+                    'id'            => (int) $dir->id,
+                    'nama'          => $dir->nama,
+                    'is_pusat'      => (bool) $dir->is_pusat,
+                    'is_active'     => (bool) ($dir->is_active ?? true),
+                    'waiting_unit'  => 0,
+                    'waiting_admik' => 0,
+                    'waiting_total' => 0,
+                    'overdue'       => 0,
+                    'terbit'        => 0,
+                    'ditolak'       => 0,
+                ];
+            }
+
             $terbitCount = 0;
             $disetujuiCount = 0;
             $menungguCount = 0;
             $ditolakCount = 0;
             $draftCount = 0;
             $overdueWaitingCount = 0;
+            $unitWaitingCount = 0;
+            $unitOverdueCount = 0;
+            $admikWaitingCount = 0;
+            $admikOverdueCount = 0;
+            $staleFaqCount = 0;
+            $freshFaqCount = 0;
+            $oldestStaleDays = 0;
 
             foreach ($allFaqs as $faq) {
                 $latestVer = $faq->latest_version;
+                $dirId = (int) ($faq->tDirektorat_id ?: $pusatDirId);
+                if (!isset($unitStatsMap[$dirId])) {
+                    $unitStatsMap[$dirId] = [
+                        'id'            => $dirId,
+                        'nama'          => $faq->unit_name,
+                        'is_pusat'      => $dirId === $pusatDirId,
+                        'is_active'     => true,
+                        'waiting_unit'  => 0,
+                        'waiting_admik' => 0,
+                        'waiting_total' => 0,
+                        'overdue'       => 0,
+                        'terbit'        => 0,
+                        'ditolak'       => 0,
+                    ];
+                }
 
                 if ($latestVer) {
                     $st = strtolower((string) $latestVer->status);
                     if ($st === 'terbit') {
                         $terbitCount++;
+                        $unitStatsMap[$dirId]['terbit']++;
+                        $verTs = $latestVer->updated_at ?? $latestVer->created_at ?? $faq->updated_at;
+                        if ($verTs) {
+                            $ageDays = (int) $verTs->timezone('Asia/Jakarta')->diffInDays($nowJkt);
+                            if ($ageDays >= 180) {
+                                $staleFaqCount++;
+                                $oldestStaleDays = max($oldestStaleDays, $ageDays);
+                            } else {
+                                $freshFaqCount++;
+                            }
+                        } else {
+                            $freshFaqCount++;
+                        }
                     } elseif ($st === 'diterima') {
                         $disetujuiCount++;
                     } elseif (FaqVersion::isWaitingValidation($st)) {
                         $menungguCount++;
-                        if ($latestVer->updated_at && $latestVer->updated_at->timezone('Asia/Jakarta')->diffInDays($nowJkt) >= 3) {
+                        $isOverdue = $latestVer->updated_at && $latestVer->updated_at->timezone('Asia/Jakarta')->diffInDays($nowJkt) >= 3;
+                        if ($isOverdue) {
                             $overdueWaitingCount++;
+                            $unitStatsMap[$dirId]['overdue']++;
                         }
+                        if ($st === 'menunggu validasi unit') {
+                            $unitWaitingCount++;
+                            if ($isOverdue) {
+                                $unitOverdueCount++;
+                            }
+                            $unitStatsMap[$dirId]['waiting_unit']++;
+                        } else {
+                            $admikWaitingCount++;
+                            if ($isOverdue) {
+                                $admikOverdueCount++;
+                            }
+                            $unitStatsMap[$dirId]['waiting_admik']++;
+                        }
+                        $unitStatsMap[$dirId]['waiting_total']++;
                     } elseif ($st === 'ditolak') {
                         $ditolakCount++;
+                        $unitStatsMap[$dirId]['ditolak']++;
                     } else {
                         $draftCount++;
                     }
@@ -70,6 +144,27 @@ class PenggunaAksesController extends Controller
                     $draftCount++;
                 }
             }
+
+            $unitBottlenecks = collect($unitStatsMap)
+                ->filter(fn ($u) => $u['is_active'] || $u['waiting_total'] > 0)
+                ->sort(function ($a, $b) {
+                    if ($b['overdue'] !== $a['overdue']) {
+                        return $b['overdue'] <=> $a['overdue'];
+                    }
+                    if ($b['waiting_total'] !== $a['waiting_total']) {
+                        return $b['waiting_total'] <=> $a['waiting_total'];
+                    }
+                    if ($b['terbit'] !== $a['terbit']) {
+                        return $b['terbit'] <=> $a['terbit'];
+                    }
+                    if ($b['is_pusat'] !== $a['is_pusat']) {
+                        return (int) $b['is_pusat'] <=> (int) $a['is_pusat'];
+                    }
+                    return strcmp((string) $a['nama'], (string) $b['nama']);
+                })
+                ->take(5)
+                ->map(fn ($u) => (object) $u)
+                ->values();
 
             $activeUsers = User::with('role')->where('is_active', true)->get();
             $totalActiveUsers = $activeUsers->count();
@@ -80,30 +175,147 @@ class PenggunaAksesController extends Controller
             $totalRolesCount = Role::count() ?: 3;
 
             $trendStart = $nowJkt->copy()->subDays(6)->startOfDay();
-            $sessionByDate = Session::where('created_at', '>=', $trendStart)
-                ->selectRaw('DATE(created_at) as d, COUNT(*) as total')
-                ->groupBy('d')
-                ->pluck('total', 'd');
-            $faqVerByDate = FaqVersion::where('updated_at', '>=', $trendStart)
-                ->selectRaw('DATE(updated_at) as d, COUNT(*) as total')
-                ->groupBy('d')
-                ->pluck('total', 'd');
+            $logWindowStart = $nowJkt->copy()->subDays(30)->startOfDay();
+            $ignoredLogTokens = ['buka-faq', 'buka-faq-guest', 'feedback-membantu', 'feedback-belum'];
 
-            $trendLabels = [];
-            $trendCounts = [];
-            for ($i = 6; $i >= 0; $i--) {
-                $day = $nowJkt->copy()->subDays($i);
-                $dateKey = $day->toDateString();
-                $trendLabels[] = $day->translatedFormat('d M');
-                $daySessionCount = (int) ($sessionByDate[$dateKey] ?? 0);
-                $dayFaqCount = (int) ($faqVerByDate[$dateKey] ?? 0);
-                $trendCounts[] = max($daySessionCount + ($dayFaqCount * 5), ($i === 0 ? max($totalFaq * 3, 12) : max($totalFaq * 2, 8)));
+            $weeklySearches = Schema::hasTable('tlogmahasiswa')
+                ? DB::table('tlogmahasiswa')
+                    ->where('waktu_pencarian', '>=', $trendStart)
+                    ->whereIn('jenis_interaksi', ['view', 'zero_result'])
+                    ->count()
+                : 0;
+
+            // 1.1 Celah Pengetahuan: Pencarian Mahasiswa Tanpa Hasil (30 hari terakhir)
+            $zeroResultKeywords = collect();
+            $zeroResultTotal = 0;
+            $realViewSearchCount = 0;
+
+            if (Schema::hasTable('tlogmahasiswa')) {
+                $realViewSearchCount = DB::table('tlogmahasiswa')
+                    ->where('jenis_interaksi', 'view')
+                    ->where('waktu_pencarian', '>=', $logWindowStart)
+                    ->count();
+
+                $zeroResultTotal = DB::table('tlogmahasiswa')
+                    ->whereNull('tFaqs_id')
+                    ->where('hasil', 0)
+                    ->where('waktu_pencarian', '>=', $logWindowStart)
+                    ->count();
+
+                $zeroRows = DB::table('tlogmahasiswa')
+                    ->leftJoin('tsession', 'tlogmahasiswa.tSession_id', '=', 'tsession.id')
+                    ->whereNull('tlogmahasiswa.tFaqs_id')
+                    ->where('tlogmahasiswa.hasil', 0)
+                    ->where('tlogmahasiswa.waktu_pencarian', '>=', $logWindowStart)
+                    ->orderByDesc('tlogmahasiswa.waktu_pencarian')
+                    ->limit(500)
+                    ->get(['tlogmahasiswa.keyword', 'tlogmahasiswa.waktu_pencarian', 'tsession.kode_fakultas']);
+
+                $groupedZero = [];
+                foreach ($zeroRows as $zr) {
+                    $cleanKw = trim((string) preg_replace('/\s+/', ' ', (string) ($zr->keyword ?? '')));
+                    $kwLower = mb_strtolower($cleanKw);
+                    if (mb_strlen($cleanKw) < 2 || in_array($kwLower, $ignoredLogTokens, true)) {
+                        continue;
+                    }
+
+                    $kodeFak = trim((string) ($zr->kode_fakultas ?? ''));
+                    $segLabel = ($kodeFak === '' || strtoupper($kodeFak) === 'GUEST')
+                        ? 'Tamu / Umum'
+                        : PortalController::resolveNamaFakultas($kodeFak);
+
+                    $tsVal = $zr->waktu_pencarian ? Carbon::parse($zr->waktu_pencarian)->timezone('Asia/Jakarta') : $nowJkt;
+
+                    if (!isset($groupedZero[$kwLower])) {
+                        $groupedZero[$kwLower] = [
+                            'keyword'  => $cleanKw,
+                            'count'    => 0,
+                            'last_at'  => $tsVal,
+                            'segments' => [],
+                        ];
+                    }
+
+                    $groupedZero[$kwLower]['count']++;
+                    if ($tsVal->gt($groupedZero[$kwLower]['last_at'])) {
+                        $groupedZero[$kwLower]['last_at'] = $tsVal;
+                    }
+                    $groupedZero[$kwLower]['segments'][$segLabel] = ($groupedZero[$kwLower]['segments'][$segLabel] ?? 0) + 1;
+                }
+
+                $zeroResultKeywords = collect($groupedZero)
+                    ->sort(function ($a, $b) {
+                        if ($b['count'] !== $a['count']) {
+                            return $b['count'] <=> $a['count'];
+                        }
+                        return $b['last_at']->timestamp <=> $a['last_at']->timestamp;
+                    })
+                    ->take(5)
+                    ->map(function ($item) {
+                        arsort($item['segments']);
+                        $topSeg = (string) (array_key_first($item['segments']) ?? 'Mahasiswa');
+                        return (object) [
+                            'keyword'     => $item['keyword'],
+                            'count'       => $item['count'],
+                            'top_segment' => $topSeg,
+                            'last_label'  => $item['last_at']->translatedFormat('d M, H.i') . ' WIB',
+                        ];
+                    })
+                    ->values();
             }
-            $weeklySearches = array_sum($trendCounts);
 
-            $topTags = Tag::withCount('faqs')->orderByDesc('faqs_count')->take(3)->pluck('nama')->toArray();
-            if (empty($topTags)) {
-                $topTags = ['KRS', 'Pembayaran kuliah', 'Cuti akademik'];
+            $monthlySearchTotal = $realViewSearchCount + $zeroResultTotal;
+            $searchSuccessRate = $monthlySearchTotal > 0
+                ? (int) round(($realViewSearchCount / $monthlySearchTotal) * 100)
+                : null;
+
+            $initialExplorer = $this->buildExplorerPayload(
+                'topik',
+                '30d',
+                null,
+                null,
+                'desc',
+                $nowJkt,
+                $allFaqs,
+                $allDirs
+            );
+
+            // 1.3 Pantauan Panggilan Konsultasi Langsung (7 hari terakhir dari tvideocall)
+            $callStats = (object) [
+                'weekly_total'      => 0,
+                'answered'          => 0,
+                'missed_or_waiting' => 0,
+                'waiting_now'       => 0,
+                'top_fakultas'      => null,
+            ];
+
+            if (Schema::hasTable('tvideocall')) {
+                $recentCalls = DB::table('tvideocall')
+                    ->where('created_at', '>=', $trendStart)
+                    ->get(['status', 'admin_id', 'fakultas', 'created_at']);
+
+                $callStats->weekly_total = $recentCalls->count();
+                $callStats->answered = $recentCalls->filter(function ($c) {
+                    return strtolower((string) $c->status) === 'connected' || !empty($c->admin_id);
+                })->count();
+                $callStats->missed_or_waiting = $recentCalls->filter(function ($c) {
+                    $stCall = strtolower((string) $c->status);
+                    return $stCall === 'waiting' || ($stCall === 'ended' && empty($c->admin_id));
+                })->count();
+
+                $twoHoursAgo = $nowJkt->copy()->subHours(2);
+                $callStats->waiting_now = $recentCalls->filter(function ($c) use ($twoHoursAgo) {
+                    return strtolower((string) $c->status) === 'waiting'
+                        && $c->created_at
+                        && Carbon::parse($c->created_at)->timezone('Asia/Jakarta')->gte($twoHoursAgo);
+                })->count();
+
+                $callStats->top_fakultas = $recentCalls->pluck('fakultas')
+                    ->map(fn ($f) => trim((string) $f))
+                    ->filter()
+                    ->countBy()
+                    ->sortDesc()
+                    ->keys()
+                    ->first() ?: null;
             }
 
             $interactionSummary = LogMahasiswa::getFaqInteractionSummary();
@@ -194,15 +406,46 @@ class PenggunaAksesController extends Controller
             $ditolakCount = 0;
             $draftCount = 0;
             $overdueWaitingCount = 0;
+            $unitWaitingCount = 0;
+            $unitOverdueCount = 0;
+            $admikWaitingCount = 0;
+            $admikOverdueCount = 0;
+            $staleFaqCount = 0;
+            $freshFaqCount = 0;
+            $oldestStaleDays = 0;
+            $activeUnitsCount = 0;
+            $unitBottlenecks = collect();
             $totalActiveUsers = 0;
             $deCount = 0;
             $valCount = 0;
             $admCount = 0;
             $totalRolesCount = 3;
-            $trendLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-            $trendCounts = [10, 15, 12, 18, 20, 16, 22];
-            $weeklySearches = array_sum($trendCounts);
-            $topTags = ['KRS', 'Pembayaran kuliah', 'Cuti akademik'];
+            $weeklySearches = 0;
+            $zeroResultKeywords = collect();
+            $zeroResultTotal = 0;
+            $searchSuccessRate = null;
+            $initialExplorer = [
+                'metric'        => 'topik',
+                'period'        => '30d',
+                'dir'           => 'desc',
+                'default_view'  => 'list',
+                'subtitle'      => 'Topik & kata kunci paling sering dicari mahasiswa',
+                'period_label'  => '30 Hari Terakhir',
+                'has_data'      => false,
+                'empty_title'   => 'Belum ada topik pencarian tercatat',
+                'empty_desc'    => 'Data topik akan tampil otomatis setelah mahasiswa melakukan pencarian atau membuka FAQ.',
+                'items'         => [],
+                'chart'         => ['type' => 'bar', 'stacked' => false, 'labels' => [], 'full_labels' => [], 'datasets' => []],
+                'summary_left'  => 'Paling ramai: —',
+                'summary_right' => 'Total: 0 interaksi',
+            ];
+            $callStats = (object) [
+                'weekly_total'      => 0,
+                'answered'          => 0,
+                'missed_or_waiting' => 0,
+                'waiting_now'       => 0,
+                'top_fakultas'      => null,
+            ];
             $activities = collect();
             $totalViewsCount = 0;
             $totalLikesCount = 0;
@@ -221,15 +464,26 @@ class PenggunaAksesController extends Controller
             'ditolakCount',
             'draftCount',
             'overdueWaitingCount',
+            'unitWaitingCount',
+            'unitOverdueCount',
+            'admikWaitingCount',
+            'admikOverdueCount',
+            'staleFaqCount',
+            'freshFaqCount',
+            'oldestStaleDays',
+            'activeUnitsCount',
+            'unitBottlenecks',
             'totalActiveUsers',
             'deCount',
             'valCount',
             'admCount',
             'totalRolesCount',
-            'trendLabels',
-            'trendCounts',
             'weeklySearches',
-            'topTags',
+            'initialExplorer',
+            'zeroResultKeywords',
+            'zeroResultTotal',
+            'searchSuccessRate',
+            'callStats',
             'activities',
             'totalViewsCount',
             'totalLikesCount',
@@ -237,6 +491,781 @@ class PenggunaAksesController extends Controller
             'topViewedFaqs',
             'topDislikedFaqs'
         ));
+    }
+
+    /**
+     * Endpoint JSON untuk Eksplorasi Analitik Kustom di Dashboard Super Admin.
+     */
+    public function dashboardExplorer(Request $request)
+    {
+        $validated = $request->validate([
+            'metric'     => ['nullable', 'string', 'in:topik,fakultas_akses,unit_ditanya,unit_faq,tren'],
+            'period'     => ['nullable', 'string', 'in:7d,30d,180d,all,custom'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date'   => ['nullable', 'date_format:Y-m-d'],
+            'dir'        => ['nullable', 'string', 'in:desc,asc'],
+        ]);
+
+        $payload = $this->buildExplorerPayload(
+            $validated['metric'] ?? 'topik',
+            $validated['period'] ?? '30d',
+            $validated['start_date'] ?? null,
+            $validated['end_date'] ?? null,
+            $validated['dir'] ?? 'desc',
+            Carbon::now('Asia/Jakarta')
+        );
+
+        return response()->json([
+            'status' => 'ok',
+            'data'   => $payload,
+        ]);
+    }
+
+    /**
+     * Bangun data analitik kustom berdasarkan kombinasi pertanyaan, rentang waktu, dan urutan.
+     */
+    private function buildExplorerPayload(
+        string $metric,
+        string $period,
+        ?string $startDate,
+        ?string $endDate,
+        string $dir,
+        Carbon $nowJkt,
+        ?\Illuminate\Support\Collection $preloadedFaqs = null,
+        ?\Illuminate\Support\Collection $preloadedDirs = null
+    ): array {
+        $from = null;
+        $to = null;
+        $periodLabel = '30 Hari Terakhir';
+
+        if ($period === '7d') {
+            $from = $nowJkt->copy()->subDays(6)->startOfDay();
+            $to = $nowJkt->copy()->endOfDay();
+            $periodLabel = '7 Hari Terakhir';
+        } elseif ($period === '180d') {
+            $from = $nowJkt->copy()->subDays(179)->startOfDay();
+            $to = $nowJkt->copy()->endOfDay();
+            $periodLabel = '6 Bulan Terakhir';
+        } elseif ($period === 'all') {
+            $periodLabel = 'Semua Waktu';
+        } elseif ($period === 'custom' && $startDate && $endDate) {
+            try {
+                $from = Carbon::createFromFormat('Y-m-d', $startDate, 'Asia/Jakarta')->startOfDay();
+                $to = Carbon::createFromFormat('Y-m-d', $endDate, 'Asia/Jakarta')->endOfDay();
+                if ($from->gt($to)) {
+                    [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
+                }
+                $periodLabel = $from->translatedFormat('d M Y') . ' – ' . $to->translatedFormat('d M Y');
+            } catch (Throwable $e) {
+                $from = $nowJkt->copy()->subDays(29)->startOfDay();
+                $to = $nowJkt->copy()->endOfDay();
+                $period = '30d';
+                $periodLabel = '30 Hari Terakhir';
+            }
+        } else {
+            $from = $nowJkt->copy()->subDays(29)->startOfDay();
+            $to = $nowJkt->copy()->endOfDay();
+            $period = '30d';
+        }
+
+        $shortFacultyMap = [
+            '11' => 'Farmasi',
+            '12' => 'Hukum',
+            '13' => 'FBE',
+            '14' => 'Politeknik',
+            '15' => 'Psikologi',
+            '16' => 'Teknik',
+            '17' => 'Teknobiologi',
+            '18' => 'FIK',
+            '19' => 'Kedokteran',
+        ];
+        $ignoredLogTokens = ['buka-faq', 'buka-faq-guest', 'feedback-membantu', 'feedback-belum'];
+        $applyTimeRange = static function ($qb, string $col) use ($from, $to) {
+            if ($from && $to) {
+                $qb->whereBetween($col, [$from, $to]);
+            }
+            return $qb;
+        };
+
+        $subtitles = [
+            'topik'          => 'Topik & kata kunci yang paling banyak dicari atau dibuka mahasiswa',
+            'fakultas_akses' => 'Fakultas yang mahasiswanya paling aktif memakai KMS',
+            'unit_ditanya'   => 'Unit / Fakultas yang FAQ-nya paling ramai ditanyakan & dilihat',
+            'unit_faq'       => 'Perbandingan jumlah koleksi & status FAQ per Unit / Fakultas',
+            'tren'           => 'Pergerakan jumlah pencarian terjawab vs buntu dari waktu ke waktu',
+        ];
+
+        $items = [];
+        $chart = ['type' => 'bar', 'stacked' => false, 'labels' => [], 'full_labels' => [], 'datasets' => []];
+        $hasData = false;
+        $emptyTitle = 'Belum ada data pada periode ini';
+        $emptyDesc = 'Coba ubah rentang tanggal atau pilih jenis pertanyaan lain.';
+        $summaryLeft = 'Periode: ' . $periodLabel;
+        $summaryRight = '';
+
+        try {
+            if ($metric === 'topik') {
+                $faqs = $preloadedFaqs ?? Faq::with('tags')->get();
+                $faqById = $faqs->keyBy('id');
+                $genericTagLowers = ['umum', 'akademik', 'teknik', 'politeknik ubaya'];
+                $resolveFaqTopic = static function ($faq) use ($genericTagLowers): string {
+                    if (!$faq) {
+                        return '';
+                    }
+                    $fallback = '';
+                    foreach ($faq->tags ?? [] as $t) {
+                        $tName = trim((string) ($t->nama ?? ''));
+                        if ($tName === '') {
+                            continue;
+                        }
+                        if ($fallback === '') {
+                            $fallback = $tName;
+                        }
+                        $tLower = mb_strtolower($tName);
+                        if (!str_starts_with($tLower, 'fakultas ') && !in_array($tLower, $genericTagLowers, true)) {
+                            return $tName;
+                        }
+                    }
+                    return $fallback !== '' ? $fallback : \Illuminate\Support\Str::limit((string) $faq->pertanyaan, 38);
+                };
+
+                if (Schema::hasTable('tlogmahasiswa')) {
+                    $q = DB::table('tlogmahasiswa')
+                        ->leftJoin('tsession', 'tlogmahasiswa.tSession_id', '=', 'tsession.id')
+                        ->where(function ($sub) {
+                            $sub->whereIn('tlogmahasiswa.jenis_interaksi', ['view', 'zero_result'])
+                                ->orWhere(fn ($zq) => $zq->whereNull('tlogmahasiswa.tFaqs_id')->where('tlogmahasiswa.hasil', 0));
+                        });
+                    $applyTimeRange($q, 'tlogmahasiswa.waktu_pencarian');
+
+                    $rows = $q->orderByDesc('tlogmahasiswa.waktu_pencarian')
+                        ->limit(3000)
+                        ->get(['tlogmahasiswa.jenis_interaksi', 'tlogmahasiswa.keyword', 'tlogmahasiswa.hasil', 'tlogmahasiswa.tFaqs_id', 'tsession.kode_fakultas']);
+
+                    $groups = [];
+                    $totalMatched = 0;
+
+                    foreach ($rows as $r) {
+                        $jenis = strtolower((string) ($r->jenis_interaksi ?? ''));
+                        $isZero = ($jenis === 'zero_result') || (empty($r->tFaqs_id) && (int) ($r->hasil ?? 1) === 0);
+                        $cleanKw = trim((string) preg_replace('/\s+/', ' ', (string) ($r->keyword ?? '')));
+                        $kwLower = mb_strtolower($cleanKw);
+                        $isTyped = mb_strlen($cleanKw) >= 2 && !in_array($kwLower, $ignoredLogTokens, true);
+
+                        $topicLabel = '';
+                        if ($isTyped) {
+                            $topicLabel = $cleanKw;
+                        } elseif (!$isZero && !empty($r->tFaqs_id) && $faqById->has($r->tFaqs_id)) {
+                            $topicLabel = $resolveFaqTopic($faqById->get($r->tFaqs_id));
+                        }
+
+                        $key = mb_strtolower(trim($topicLabel));
+                        if ($key === '' || mb_strlen($key) < 2) {
+                            continue;
+                        }
+
+                        $totalMatched++;
+                        $kodeRaw = trim((string) ($r->kode_fakultas ?? ''));
+                        $segShort = ($kodeRaw === '' || strtoupper($kodeRaw) === 'GUEST')
+                            ? 'Tamu / Umum'
+                            : ($shortFacultyMap[substr($kodeRaw, 0, 2)] ?? ('Fak. ' . substr($kodeRaw, 0, 2)));
+
+                        if (!isset($groups[$key])) {
+                            $groups[$key] = ['label' => $topicLabel, 'count' => 0, 'segments' => []];
+                        }
+                        $groups[$key]['count']++;
+                        $groups[$key]['segments'][$segShort] = ($groups[$key]['segments'][$segShort] ?? 0) + 1;
+                    }
+
+                    if (!empty($groups)) {
+                        $hasData = true;
+                        uasort($groups, fn ($a, $b) => $dir === 'asc'
+                            ? ($a['count'] <=> $b['count'])
+                            : ($b['count'] <=> $a['count']));
+                        $slices = array_slice(array_values($groups), 0, 6);
+                        $maxVal = max(1, ...array_map(fn ($x) => (int) $x['count'], $slices));
+
+                        foreach ($slices as $sl) {
+                            $segs = $sl['segments'];
+                            arsort($segs);
+                            $topSeg = (string) (array_key_first($segs) ?? 'Umum');
+                            $val = (int) $sl['count'];
+                            $items[] = [
+                                'label'       => $sl['label'],
+                                'short_label' => \Illuminate\Support\Str::limit($sl['label'], 18),
+                                'value'       => $val,
+                                'value_fmt'   => number_format($val, 0, ',', '.'),
+                                'unit_suffix' => 'kali',
+                                'badge'       => $topSeg,
+                                'bar_pct'     => max(8, (int) round(($val / $maxVal) * 100)),
+                                'href'        => route('superadmin.daftarFAQ', ['search' => $sl['label']]),
+                            ];
+                        }
+
+                        $chart = [
+                            'type'        => 'bar',
+                            'stacked'     => false,
+                            'labels'      => array_column($items, 'short_label'),
+                            'full_labels' => array_column($items, 'label'),
+                            'datasets'    => [[
+                                'label'           => 'Frekuensi',
+                                'data'            => array_column($items, 'value'),
+                                'backgroundColor' => '#85172C',
+                            ]],
+                        ];
+
+                        $topPreview = implode(' · ', array_slice(array_column($items, 'label'), 0, 3));
+                        $summaryLeft = ($dir === 'asc' ? 'Paling jarang: ' : 'Paling ramai: ') . $topPreview;
+                        $summaryRight = 'Total: ' . number_format($totalMatched, 0, ',', '.') . ' interaksi';
+                    }
+                }
+                $emptyTitle = 'Belum ada topik pencarian pada periode ini';
+                $emptyDesc = 'Data topik akan tampil otomatis setelah mahasiswa mencari atau membuka FAQ pada rentang waktu yang dipilih.';
+            } elseif ($metric === 'fakultas_akses') {
+                $facMap = [];
+                foreach (PortalController::FAKULTAS_MAP as $code => $fullName) {
+                    $facMap[(string) $code] = [
+                        'code'        => (string) $code,
+                        'full_label'  => $fullName,
+                        'short_label' => $shortFacultyMap[(string) $code] ?? ('Fak. ' . $code),
+                        'answered'    => 0,
+                        'unanswered'  => 0,
+                        'sessions'    => 0,
+                    ];
+                }
+                $facMap['GUEST'] = [
+                    'code'        => 'GUEST',
+                    'full_label'  => 'Tamu / Pengunjung Umum',
+                    'short_label' => 'Tamu / Umum',
+                    'answered'    => 0,
+                    'unanswered'  => 0,
+                    'sessions'    => 0,
+                ];
+
+                if (Schema::hasTable('tlogmahasiswa')) {
+                    $q = DB::table('tlogmahasiswa')
+                        ->leftJoin('tsession', 'tlogmahasiswa.tSession_id', '=', 'tsession.id')
+                        ->where(function ($sub) {
+                            $sub->whereIn('tlogmahasiswa.jenis_interaksi', ['view', 'zero_result'])
+                                ->orWhere(fn ($zq) => $zq->whereNull('tlogmahasiswa.tFaqs_id')->where('tlogmahasiswa.hasil', 0));
+                        });
+                    $applyTimeRange($q, 'tlogmahasiswa.waktu_pencarian');
+
+                    $aggRows = $q->select(
+                        'tsession.kode_fakultas',
+                        'tlogmahasiswa.jenis_interaksi',
+                        'tlogmahasiswa.hasil',
+                        DB::raw('COUNT(*) as total'),
+                        DB::raw('COUNT(DISTINCT tlogmahasiswa.tSession_id) as sess_cnt')
+                    )
+                        ->groupBy('tsession.kode_fakultas', 'tlogmahasiswa.jenis_interaksi', 'tlogmahasiswa.hasil')
+                        ->get();
+
+                    $sessMap = [];
+                    $qSess = DB::table('tlogmahasiswa')
+                        ->leftJoin('tsession', 'tlogmahasiswa.tSession_id', '=', 'tsession.id')
+                        ->where(function ($sub) {
+                            $sub->whereIn('tlogmahasiswa.jenis_interaksi', ['view', 'zero_result'])
+                                ->orWhere(fn ($zq) => $zq->whereNull('tlogmahasiswa.tFaqs_id')->where('tlogmahasiswa.hasil', 0));
+                        });
+                    $applyTimeRange($qSess, 'tlogmahasiswa.waktu_pencarian');
+                    foreach ($qSess->select('tsession.kode_fakultas', DB::raw('COUNT(DISTINCT tlogmahasiswa.tSession_id) as sess_cnt'))->groupBy('tsession.kode_fakultas')->get() as $sr) {
+                        $rawK = trim((string) ($sr->kode_fakultas ?? ''));
+                        $key = ($rawK === '' || strtoupper($rawK) === 'GUEST') ? 'GUEST' : substr($rawK, 0, 2);
+                        $sessMap[$key] = ($sessMap[$key] ?? 0) + (int) $sr->sess_cnt;
+                    }
+
+                    foreach ($aggRows as $ar) {
+                        $rawK = trim((string) ($ar->kode_fakultas ?? ''));
+                        $key = ($rawK === '' || strtoupper($rawK) === 'GUEST') ? 'GUEST' : substr($rawK, 0, 2);
+                        if (!isset($facMap[$key])) {
+                            $facMap[$key] = [
+                                'code'        => $key,
+                                'full_label'  => PortalController::resolveNamaFakultas($key),
+                                'short_label' => $shortFacultyMap[$key] ?? ('Fak. ' . $key),
+                                'answered'    => 0,
+                                'unanswered'  => 0,
+                                'sessions'    => 0,
+                            ];
+                        }
+                        $jenis = strtolower((string) ($ar->jenis_interaksi ?? ''));
+                        $isZero = ($jenis === 'zero_result') || ($jenis === '' && (int) ($ar->hasil ?? 1) === 0);
+                        if ($isZero) {
+                            $facMap[$key]['unanswered'] += (int) $ar->total;
+                        } else {
+                            $facMap[$key]['answered'] += (int) $ar->total;
+                        }
+                    }
+
+                    foreach ($sessMap as $k => $sc) {
+                        if (isset($facMap[$k])) {
+                            $facMap[$k]['sessions'] = $sc;
+                        }
+                    }
+                }
+
+                $rowsList = collect($facMap)->map(function ($f) {
+                    $f['total'] = $f['answered'] + $f['unanswered'];
+                    $f['rate'] = $f['total'] > 0 ? (int) round(($f['answered'] / $f['total']) * 100) : null;
+                    return $f;
+                });
+
+                $totalAllInteractions = (int) $rowsList->sum('total');
+                $activeRows = $rowsList->filter(fn ($f) => $f['total'] > 0);
+                if ($dir === 'desc') {
+                    $selected = ($activeRows->isNotEmpty() ? $activeRows : $rowsList)
+                        ->sortByDesc('total')
+                        ->take(6)
+                        ->values();
+                } else {
+                    $selected = $rowsList
+                        ->reject(fn ($f) => $f['code'] === 'GUEST' && $f['total'] === 0)
+                        ->sortBy('total')
+                        ->take(6)
+                        ->values();
+                }
+
+                $hasData = $totalAllInteractions > 0 || $dir === 'asc';
+                if ($hasData) {
+                    $maxVal = max(1, (int) $selected->max('total'));
+                    foreach ($selected as $f) {
+                        $val = (int) $f['total'];
+                        $badgeTxt = $val > 0
+                            ? ($f['sessions'] . ' sesi · ' . $f['rate'] . '% terjawab')
+                            : 'Belum ada akses';
+                        $items[] = [
+                            'label'       => $f['full_label'],
+                            'short_label' => $f['short_label'],
+                            'value'       => $val,
+                            'value_fmt'   => number_format($val, 0, ',', '.'),
+                            'unit_suffix' => 'interaksi',
+                            'badge'       => $badgeTxt,
+                            'bar_pct'     => $val > 0 ? max(8, (int) round(($val / $maxVal) * 100)) : 0,
+                            'href'        => null,
+                            '_ans'        => $f['answered'],
+                            '_unans'      => $f['unanswered'],
+                        ];
+                    }
+
+                    $chart = [
+                        'type'        => 'bar',
+                        'stacked'     => true,
+                        'labels'      => array_column($items, 'short_label'),
+                        'full_labels' => array_column($items, 'label'),
+                        'datasets'    => [
+                            [
+                                'label'           => 'Terjawab',
+                                'data'            => array_column($items, '_ans'),
+                                'backgroundColor' => '#059669',
+                            ],
+                            [
+                                'label'           => 'Belum terjawab',
+                                'data'            => array_column($items, '_unans'),
+                                'backgroundColor' => '#DC2626',
+                            ],
+                        ],
+                    ];
+                    $items = array_map(fn ($it) => array_diff_key($it, ['_ans' => 1, '_unans' => 1]), $items);
+
+                    $summaryLeft = ($dir === 'asc' ? 'Fakultas paling sepi' : 'Fakultas teraktif') . ' · ' . $periodLabel;
+                    $summaryRight = 'Total: ' . number_format($totalAllInteractions, 0, ',', '.') . ' interaksi';
+                }
+                $emptyTitle = 'Belum ada akses mahasiswa pada periode ini';
+                $emptyDesc = 'Statistik pemakaian per fakultas akan muncul setelah mahasiswa masuk melalui Portal Mahasiswa.';
+            } elseif ($metric === 'unit_ditanya') {
+                $dirs = $preloadedDirs ?? Direktorat::orderByDesc('is_pusat')->orderBy('nama')->get();
+                $unitMap = [];
+                foreach ($dirs as $d) {
+                    if (!($d->is_active ?? true)) {
+                        continue;
+                    }
+                    $unitMap[(int) $d->id] = [
+                        'id'       => (int) $d->id,
+                        'nama'     => $d->nama,
+                        'views'    => 0,
+                        'likes'    => 0,
+                        'dislikes' => 0,
+                    ];
+                }
+
+                if (Schema::hasTable('tlogmahasiswa') && Schema::hasTable('tfaqs')) {
+                    $q = DB::table('tlogmahasiswa')
+                        ->join('tfaqs', 'tfaqs.id', '=', 'tlogmahasiswa.tFaqs_id')
+                        ->whereNotNull('tlogmahasiswa.tFaqs_id');
+                    $applyTimeRange($q, 'tlogmahasiswa.waktu_pencarian');
+
+                    $uRows = $q->select(
+                        'tfaqs.tDirektorat_id as dir_id',
+                        'tlogmahasiswa.jenis_interaksi',
+                        'tlogmahasiswa.hasil',
+                        DB::raw('COUNT(*) as total')
+                    )
+                        ->groupBy('tfaqs.tDirektorat_id', 'tlogmahasiswa.jenis_interaksi', 'tlogmahasiswa.hasil')
+                        ->get();
+
+                    $pusatId = (int) ($dirs->firstWhere('is_pusat', true)?->id ?? 1);
+                    foreach ($uRows as $ur) {
+                        $did = (int) ($ur->dir_id ?: $pusatId);
+                        if (!isset($unitMap[$did])) {
+                            $unitMap[$did] = [
+                                'id'       => $did,
+                                'nama'     => $dirs->firstWhere('id', $did)?->nama ?? 'Direktorat Akademik',
+                                'views'    => 0,
+                                'likes'    => 0,
+                                'dislikes' => 0,
+                            ];
+                        }
+                        $type = strtolower((string) ($ur->jenis_interaksi ?? ''));
+                        $cnt = (int) $ur->total;
+                        if ($type === 'like') {
+                            $unitMap[$did]['likes'] += $cnt;
+                        } elseif ($type === 'dislike' || ($type === '' && (int) $ur->hasil === 0)) {
+                            $unitMap[$did]['dislikes'] += $cnt;
+                        } else {
+                            $unitMap[$did]['views'] += $cnt;
+                        }
+                    }
+                }
+
+                $allUnitViews = (int) collect($unitMap)->sum('views');
+                $sortedUnits = collect($unitMap)->sort(function ($a, $b) use ($dir) {
+                    return $dir === 'asc'
+                        ? ($a['views'] <=> $b['views'])
+                        : ($b['views'] <=> $a['views']);
+                });
+
+                if ($dir === 'desc') {
+                    $withViews = $sortedUnits->filter(fn ($u) => $u['views'] > 0);
+                    $selected = ($withViews->isNotEmpty() ? $withViews : $sortedUnits)->take(6)->values();
+                } else {
+                    $selected = $sortedUnits->take(6)->values();
+                }
+
+                $hasData = $allUnitViews > 0 || ($dir === 'asc' && $selected->isNotEmpty());
+                if ($hasData) {
+                    $maxVal = max(1, (int) $selected->max('views'));
+                    foreach ($selected as $u) {
+                        $val = (int) $u['views'];
+                        $shortName = str_ireplace(['Fakultas ', 'Direktorat '], ['Fak. ', 'Dir. '], (string) $u['nama']);
+                        $items[] = [
+                            'label'       => $u['nama'],
+                            'short_label' => \Illuminate\Support\Str::limit($shortName, 16),
+                            'value'       => $val,
+                            'value_fmt'   => number_format($val, 0, ',', '.'),
+                            'unit_suffix' => 'dilihat',
+                            'badge'       => $u['likes'] . ' suka · ' . $u['dislikes'] . ' tidak',
+                            'bar_pct'     => $val > 0 ? max(8, (int) round(($val / $maxVal) * 100)) : 0,
+                            'href'        => route('superadmin.daftarFAQ', ['unit_id' => $u['id']]),
+                            '_likes'      => $u['likes'],
+                            '_dislikes'   => $u['dislikes'],
+                        ];
+                    }
+
+                    $chart = [
+                        'type'        => 'bar',
+                        'stacked'     => false,
+                        'labels'      => array_column($items, 'short_label'),
+                        'full_labels' => array_column($items, 'label'),
+                        'datasets'    => [
+                            [
+                                'label'           => 'Dilihat (Views)',
+                                'data'            => array_column($items, 'value'),
+                                'backgroundColor' => '#85172C',
+                            ],
+                            [
+                                'label'           => 'Membantu (Like)',
+                                'data'            => array_column($items, '_likes'),
+                                'backgroundColor' => '#059669',
+                            ],
+                            [
+                                'label'           => 'Belum membantu',
+                                'data'            => array_column($items, '_dislikes'),
+                                'backgroundColor' => '#DC2626',
+                            ],
+                        ],
+                    ];
+                    $items = array_map(fn ($it) => array_diff_key($it, ['_likes' => 1, '_dislikes' => 1]), $items);
+
+                    $summaryLeft = ($dir === 'asc' ? 'Unit paling jarang ditanyakan' : 'Unit paling ramai ditanyakan') . ' · ' . $periodLabel;
+                    $summaryRight = 'Total: ' . number_format($allUnitViews, 0, ',', '.') . ' dilihat';
+                }
+                $emptyTitle = 'Belum ada pertanyaan unit yang dibuka pada periode ini';
+                $emptyDesc = 'Metrik unit paling ramai ditanyakan akan terisi otomatis saat mahasiswa membuka jawaban FAQ.';
+            } elseif ($metric === 'unit_faq') {
+                $dirs = $preloadedDirs ?? Direktorat::orderByDesc('is_pusat')->orderBy('nama')->get();
+                $faqs = $preloadedFaqs ?? Faq::with(['direktorat', 'versions'])->get();
+                $pusatId = (int) ($dirs->firstWhere('is_pusat', true)?->id ?? 1);
+
+                $unitMap = [];
+                foreach ($dirs as $d) {
+                    if (!($d->is_active ?? true)) {
+                        continue;
+                    }
+                    $unitMap[(int) $d->id] = [
+                        'id'      => (int) $d->id,
+                        'nama'    => $d->nama,
+                        'terbit'  => 0,
+                        'antrean' => 0,
+                        'revisi'  => 0,
+                        'total'   => 0,
+                    ];
+                }
+
+                foreach ($faqs as $f) {
+                    $lv = $f->latest_version;
+                    if ($from && $to) {
+                        $ts = $lv?->updated_at ?? $f->updated_at ?? $f->created_at;
+                        if (!$ts || !$ts->timezone('Asia/Jakarta')->between($from, $to)) {
+                            continue;
+                        }
+                    }
+
+                    $did = (int) ($f->tDirektorat_id ?: $pusatId);
+                    if (!isset($unitMap[$did])) {
+                        $unitMap[$did] = [
+                            'id'      => $did,
+                            'nama'    => $f->unit_name,
+                            'terbit'  => 0,
+                            'antrean' => 0,
+                            'revisi'  => 0,
+                            'total'   => 0,
+                        ];
+                    }
+
+                    $st = strtolower((string) ($lv?->status ?? 'draf'));
+                    $unitMap[$did]['total']++;
+                    if ($st === 'terbit') {
+                        $unitMap[$did]['terbit']++;
+                    } elseif ($st === 'diterima' || FaqVersion::isWaitingValidation($st)) {
+                        $unitMap[$did]['antrean']++;
+                    } else {
+                        $unitMap[$did]['revisi']++;
+                    }
+                }
+
+                $totalFaqScope = (int) collect($unitMap)->sum('total');
+                $sortedUnits = collect($unitMap)->sort(function ($a, $b) use ($dir) {
+                    if ($a['total'] !== $b['total']) {
+                        return $dir === 'asc'
+                            ? ($a['total'] <=> $b['total'])
+                            : ($b['total'] <=> $a['total']);
+                    }
+                    return $dir === 'asc'
+                        ? ($a['terbit'] <=> $b['terbit'])
+                        : ($b['terbit'] <=> $a['terbit']);
+                });
+
+                $selected = $sortedUnits->take(6)->values();
+                $hasData = $selected->isNotEmpty() && ($totalFaqScope > 0 || $dir === 'asc');
+                if ($hasData) {
+                    $maxVal = max(1, (int) $selected->max('total'));
+                    foreach ($selected as $u) {
+                        $val = (int) $u['total'];
+                        $shortName = str_ireplace(['Fakultas ', 'Direktorat '], ['Fak. ', 'Dir. '], (string) $u['nama']);
+                        $items[] = [
+                            'label'       => $u['nama'],
+                            'short_label' => \Illuminate\Support\Str::limit($shortName, 16),
+                            'value'       => $val,
+                            'value_fmt'   => number_format($val, 0, ',', '.'),
+                            'unit_suffix' => 'FAQ',
+                            'badge'       => $u['terbit'] . ' terbit · ' . $u['antrean'] . ' antrean',
+                            'bar_pct'     => $val > 0 ? max(8, (int) round(($val / $maxVal) * 100)) : 0,
+                            'href'        => route('superadmin.daftarFAQ', ['unit_id' => $u['id']]),
+                            '_terbit'     => $u['terbit'],
+                            '_antrean'    => $u['antrean'],
+                            '_revisi'     => $u['revisi'],
+                        ];
+                    }
+
+                    $chart = [
+                        'type'        => 'bar',
+                        'stacked'     => true,
+                        'labels'      => array_column($items, 'short_label'),
+                        'full_labels' => array_column($items, 'label'),
+                        'datasets'    => [
+                            [
+                                'label'           => 'Terbit',
+                                'data'            => array_column($items, '_terbit'),
+                                'backgroundColor' => '#236B64',
+                            ],
+                            [
+                                'label'           => 'Antrean / Siap Terbit',
+                                'data'            => array_column($items, '_antrean'),
+                                'backgroundColor' => '#2563EB',
+                            ],
+                            [
+                                'label'           => 'Ditolak / Draf',
+                                'data'            => array_column($items, '_revisi'),
+                                'backgroundColor' => '#DC2626',
+                            ],
+                        ],
+                    ];
+                    $items = array_map(fn ($it) => array_diff_key($it, ['_terbit' => 1, '_antrean' => 1, '_revisi' => 1]), $items);
+
+                    $summaryLeft = ($dir === 'asc' ? 'Unit FAQ paling sedikit' : 'Unit FAQ terbanyak') . ' · ' . $periodLabel;
+                    $summaryRight = 'Total: ' . number_format($totalFaqScope, 0, ',', '.') . ' FAQ';
+                }
+                $emptyTitle = 'Belum ada pembaruan FAQ pada periode ini';
+                $emptyDesc = 'Coba pilih rentang Semua Waktu untuk melihat seluruh koleksi FAQ milik setiap unit.';
+            } elseif ($metric === 'tren') {
+                $rangeStart = $from ? $from->copy() : $nowJkt->copy()->subDays(29)->startOfDay();
+                $rangeEnd = $to ? $to->copy() : $nowJkt->copy()->endOfDay();
+
+                if ($period === 'all' && Schema::hasTable('tlogmahasiswa')) {
+                    $minDateRaw = DB::table('tlogmahasiswa')->min('waktu_pencarian');
+                    if ($minDateRaw) {
+                        $rangeStart = Carbon::parse($minDateRaw)->timezone('Asia/Jakarta')->startOfDay();
+                    }
+                }
+
+                $spanDays = max(1, (int) $rangeStart->diffInDays($rangeEnd) + 1);
+                $granularity = $spanDays <= 35 ? 'day' : ($spanDays <= 120 ? 'week' : 'month');
+
+                $buckets = [];
+                $cursor = $rangeStart->copy();
+                if ($granularity === 'day') {
+                    while ($cursor->lte($rangeEnd)) {
+                        $k = $cursor->toDateString();
+                        $buckets[$k] = [
+                            'label'      => $cursor->translatedFormat('d M'),
+                            'full_label' => $cursor->translatedFormat('d M Y'),
+                            'answered'   => 0,
+                            'unanswered' => 0,
+                        ];
+                        $cursor->addDay();
+                    }
+                } elseif ($granularity === 'week') {
+                    $cursor->startOfWeek();
+                    while ($cursor->lte($rangeEnd)) {
+                        $k = $cursor->format('o-W');
+                        $buckets[$k] = [
+                            'label'      => 'Mg ' . $cursor->translatedFormat('d M'),
+                            'full_label' => 'Minggu ' . $cursor->translatedFormat('d M Y'),
+                            'answered'   => 0,
+                            'unanswered' => 0,
+                        ];
+                        $cursor->addWeek();
+                    }
+                } else {
+                    $cursor->startOfMonth();
+                    while ($cursor->lte($rangeEnd)) {
+                        $k = $cursor->format('Y-m');
+                        $buckets[$k] = [
+                            'label'      => $cursor->translatedFormat('M Y'),
+                            'full_label' => $cursor->translatedFormat('F Y'),
+                            'answered'   => 0,
+                            'unanswered' => 0,
+                        ];
+                        $cursor->addMonth();
+                    }
+                }
+
+                $totalPeriodAll = 0;
+                if (Schema::hasTable('tlogmahasiswa')) {
+                    $dailyRows = DB::table('tlogmahasiswa')
+                        ->whereBetween('waktu_pencarian', [$rangeStart, $rangeEnd])
+                        ->where(function ($sub) {
+                            $sub->whereIn('jenis_interaksi', ['view', 'zero_result'])
+                                ->orWhere(fn ($zq) => $zq->whereNull('tFaqs_id')->where('hasil', 0));
+                        })
+                        ->selectRaw('DATE(waktu_pencarian) as d, jenis_interaksi, hasil, COUNT(*) as total')
+                        ->groupBy('d', 'jenis_interaksi', 'hasil')
+                        ->get();
+
+                    foreach ($dailyRows as $dr) {
+                        $dt = Carbon::parse($dr->d, 'Asia/Jakarta');
+                        $bKey = match ($granularity) {
+                            'day'   => $dt->toDateString(),
+                            'week'  => $dt->format('o-W'),
+                            default => $dt->format('Y-m'),
+                        };
+                        if (!isset($buckets[$bKey])) {
+                            continue;
+                        }
+                        $cnt = (int) $dr->total;
+                        $totalPeriodAll += $cnt;
+                        $jenis = strtolower((string) ($dr->jenis_interaksi ?? ''));
+                        $isZero = ($jenis === 'zero_result') || ($jenis === '' && (int) ($dr->hasil ?? 1) === 0);
+                        if ($isZero) {
+                            $buckets[$bKey]['unanswered'] += $cnt;
+                        } else {
+                            $buckets[$bKey]['answered'] += $cnt;
+                        }
+                    }
+                }
+
+                $hasData = true;
+                $bucketList = array_values($buckets);
+                $totals = array_map(fn ($b) => $b['answered'] + $b['unanswered'], $bucketList);
+
+                $chart = [
+                    'type'        => 'line',
+                    'stacked'     => false,
+                    'labels'      => array_column($bucketList, 'label'),
+                    'full_labels' => array_column($bucketList, 'full_label'),
+                    'datasets'    => [
+                        [
+                            'label'           => 'Total Pencarian',
+                            'data'            => $totals,
+                            'backgroundColor' => 'rgba(133, 23, 44, 0.14)',
+                            'borderColor'     => '#85172C',
+                        ],
+                        [
+                            'label'           => 'Belum Terjawab',
+                            'data'            => array_column($bucketList, 'unanswered'),
+                            'backgroundColor' => 'rgba(220, 38, 38, 0.08)',
+                            'borderColor'     => '#DC2626',
+                        ],
+                    ],
+                ];
+
+                $rankedBuckets = collect($bucketList)->map(function ($b) {
+                    $b['total'] = $b['answered'] + $b['unanswered'];
+                    return $b;
+                })->sortByDesc('total')->take(6)->values();
+                $maxBucket = max(1, (int) $rankedBuckets->max('total'));
+
+                foreach ($rankedBuckets as $rb) {
+                    $val = (int) $rb['total'];
+                    $items[] = [
+                        'label'       => $rb['full_label'],
+                        'short_label' => $rb['label'],
+                        'value'       => $val,
+                        'value_fmt'   => number_format($val, 0, ',', '.'),
+                        'unit_suffix' => 'interaksi',
+                        'badge'       => $rb['answered'] . ' terjawab · ' . $rb['unanswered'] . ' buntu',
+                        'bar_pct'     => $val > 0 ? max(8, (int) round(($val / $maxBucket) * 100)) : 0,
+                        'href'        => null,
+                    ];
+                }
+
+                $granLabel = match ($granularity) {
+                    'day'   => 'Harian',
+                    'week'  => 'Mingguan',
+                    default => 'Bulanan',
+                };
+                $summaryLeft = "Granularitas {$granLabel} · {$periodLabel}";
+                $summaryRight = 'Total: ' . number_format($totalPeriodAll, 0, ',', '.') . ' interaksi';
+            }
+        } catch (Throwable $e) {
+            Log::warning('Gagal memuat data explorer dashboard: ' . $e->getMessage());
+        }
+
+        return [
+            'metric'        => $metric,
+            'period'        => $period,
+            'dir'           => $dir,
+            'default_view'  => $metric === 'tren' ? 'chart' : 'list',
+            'subtitle'      => $subtitles[$metric] ?? 'Analitik kustom KMS',
+            'period_label'  => $periodLabel,
+            'has_data'      => $hasData,
+            'empty_title'   => $emptyTitle,
+            'empty_desc'    => $emptyDesc,
+            'items'         => $items,
+            'chart'         => $chart,
+            'summary_left'  => $summaryLeft,
+            'summary_right' => $summaryRight,
+        ];
     }
 
     /**

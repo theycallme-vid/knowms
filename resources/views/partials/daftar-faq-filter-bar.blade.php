@@ -114,6 +114,7 @@
                     <option value="Diterima"                 {{ in_array($stReq, ['Diterima', 'Approved'], true) ? 'selected' : '' }}>Diterima</option>
                     <option value="Ditolak"                  {{ in_array($stReq, ['Ditolak', 'Rejected'], true) ? 'selected' : '' }}>Ditolak</option>
                     <option value="Terbit"                   {{ in_array($stReq, ['Terbit', 'Active'], true) ? 'selected' : '' }}>Terbit</option>
+                    <option value="Usang"                    {{ strtolower($stReq) === 'usang' ? 'selected' : '' }}>Perlu Tinjau (&gt; 6 Bulan)</option>
                 </select>
             @endif
 

@@ -21,7 +21,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 
     <!-- Super Admin Dashboard CSS -->
-    <link rel="stylesheet" href="{{ asset('css/superadmin/style.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/superadmin/style.css') }}?v={{ @filemtime(public_path('css/superadmin/style.css')) ?: 1 }}">
 </head>
 <body>
 
@@ -117,50 +117,60 @@
                 </div>
             </div>
 
-            <!-- 4 Metric Stat Cards -->
+            <!-- 4 Executive Metric Stat Cards -->
             <div class="row g-3 g-xl-4 mb-4">
-                <!-- Stat 1: Total FAQ -->
+                <!-- Stat 1: Total FAQ & Kesegaran -->
                 <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="card-custom d-flex align-items-start gap-3">
+                    <a href="{{ route('superadmin.daftarFAQ') }}" class="card-custom stat-card-link">
                         <div class="stat-icon" style="background-color: #EFF6FF; color: #2563EB;">
                             <i class="bi bi-files"></i>
                         </div>
-                        <div class="flex-grow-1">
+                        <div class="flex-grow-1 min-w-0">
                             <div class="fs-12 text-muted fw-medium mb-1">Total FAQ</div>
-                            <div class="fs-24 fw-bold text-dark lh-1 mb-1">{{ $totalFaq ?? 0 }}</div>
-                            <div class="fs-12 text-muted">+{{ $faqThisMonth ?? 0 }} FAQ bulan ini</div>
+                            <div class="fs-24 fw-bold text-dark lh-1 mb-1 tabular-nums">{{ $totalFaq ?? 0 }}</div>
+                            <div class="fs-12 text-muted">
+                                +{{ $faqThisMonth ?? 0 }} bulan ini &middot;
+                                @if(($staleFaqCount ?? 0) > 0)
+                                    <span style="color: #B45309; font-weight: 600;">{{ $staleFaqCount }} usang (&gt;6 bln)</span>
+                                @else
+                                    <span style="color: #059669; font-weight: 600;">{{ $terbitCount ?? 0 }} terbit aktif</span>
+                                @endif
+                            </div>
                         </div>
-                    </div>
+                    </a>
                 </div>
 
-                <!-- Stat 2: Menunggu validasi -->
+                <!-- Stat 2: Menunggu validasi (Unit vs ADMIK) -->
                 <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="card-custom d-flex align-items-start gap-3">
+                    <a href="{{ route('superadmin.daftarFAQ', ['status' => 'Menunggu Validasi']) }}" class="card-custom stat-card-link">
                         <div class="stat-icon" style="background-color: #FEF2F2; color: #DC2626;">
                             <i class="bi bi-hourglass-split"></i>
                         </div>
-                        <div class="flex-grow-1">
+                        <div class="flex-grow-1 min-w-0">
                             <div class="fs-12 text-muted fw-medium mb-1">Menunggu Validasi</div>
-                            <div class="fs-24 fw-bold text-dark lh-1 mb-1">{{ $menungguCount ?? 0 }}</div>
-                            <div class="fs-12" style="color: #DC2626;">
+                            <div class="fs-24 fw-bold text-dark lh-1 mb-1 tabular-nums">{{ $menungguCount ?? 0 }}</div>
+                            <div class="fs-12 text-muted">
+                                <span>{{ $unitWaitingCount ?? 0 }} Unit</span> &middot; <span>{{ $admikWaitingCount ?? 0 }} ADMIK</span>
+                            </div>
+                            <div class="fs-11 mt-1" style="color: {{ ($overdueWaitingCount ?? 0) > 0 ? '#DC2626' : '#059669' }}; font-weight: 600;">
                                 {{ ($overdueWaitingCount ?? 0) > 0 ? ($overdueWaitingCount . ' pengajuan lebih dari 3 hari') : 'Seluruh antrean terkendali' }}
                             </div>
                         </div>
-                    </div>
+                    </a>
                 </div>
 
-                <!-- Stat 3: Pengguna internal aktif -->
+                <!-- Stat 3: Pengguna & Unit Aktif -->
                 <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="card-custom d-flex align-items-start gap-3">
+                    <a href="{{ route('superadmin.pengguna-akses') }}" class="card-custom stat-card-link">
                         <div class="stat-icon" style="background-color: #ECFDF5; color: #059669;">
                             <i class="bi bi-people"></i>
                         </div>
-                        <div class="flex-grow-1">
-                            <div class="fs-12 text-muted fw-medium mb-1">Pengguna internal aktif</div>
-                            <div class="fs-24 fw-bold text-dark lh-1 mb-1">{{ $totalActiveUsers ?? 0 }}</div>
-                            <div class="fs-12 text-muted">{{ $deCount ?? 0 }} penulis &middot; {{ $valCount ?? 0 }} validator &middot; {{ $admCount ?? 0 }} admin</div>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="fs-12 text-muted fw-medium mb-1">Pengguna &amp; Unit Aktif</div>
+                            <div class="fs-24 fw-bold text-dark lh-1 mb-1 tabular-nums">{{ $totalActiveUsers ?? 0 }}</div>
+                            <div class="fs-12 text-muted">{{ $deCount ?? 0 }} penulis &middot; {{ $valCount ?? 0 }} validator &middot; {{ $activeUnitsCount ?? 0 }} unit</div>
                         </div>
-                    </div>
+                    </a>
                 </div>
 
                 <!-- Stat 4: Pencarian minggu ini -->
@@ -169,177 +179,454 @@
                         <div class="stat-icon" style="background-color: #FFFBEB; color: #D97706;">
                             <i class="bi bi-search"></i>
                         </div>
-                        <div class="flex-grow-1">
+                        <div class="flex-grow-1 min-w-0">
                             <div class="fs-12 text-muted fw-medium mb-1">Pencarian minggu ini</div>
-                            <div class="fs-24 fw-bold text-dark lh-1 mb-1">{{ number_format($weeklySearches ?? 0, 0, ',', '.') }}</div>
+                            <div class="fs-24 fw-bold text-dark lh-1 mb-1 tabular-nums">{{ number_format($weeklySearches ?? 0, 0, ',', '.') }}</div>
                             <div class="fs-12 text-muted">
-                                <span style="color: #059669; font-weight: 600;">&uarr; Aktif</span> dalam 7 hari terakhir
+                                @if(($weeklySearches ?? 0) > 0)
+                                    <span style="color: #059669; font-weight: 600;">&uarr; Aktif</span> dalam 7 hari terakhir
+                                @else
+                                    <span>Belum ada aktivitas 7 hari ini</span>
+                                @endif
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Middle Section: 3 Cards (Line Chart, Donut Chart, Quick Actions) -->
+            <!-- Row 2: Pencarian Mahasiswa + Celah Pengetahuan (Zero-Result Searches) -->
             <div class="row g-3 g-xl-4 mb-4">
-                <!-- Column 1: Trend Pencarian Mahasiswa -->
-                <div class="col-12 col-xl-6">
+                <!-- Left: Eksplorasi Analitik Kustom (Custom Explorer Manager ADMIK) -->
+                <div class="col-12 col-xl-7">
                     <div class="card-custom d-flex flex-column justify-content-between">
                         <div>
-                            <div class="d-flex justify-content-between align-items-start mb-2">
-                                <div>
-                                    <h2 class="fw-bold fs-15 text-dark mb-1">Apa yang dicari mahasiswa?</h2>
-                                    <div class="text-muted fs-12">{{ number_format($weeklySearches ?? 0, 0, ',', '.') }} pencarian dalam 7 hari terakhir</div>
+                            <!-- Card Header + View Switcher -->
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                                <div class="min-w-0">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <h2 class="fw-bold fs-15 text-dark mb-0">Eksplorasi Kebutuhan &amp; Kinerja Unit</h2>
+                                        <span id="explorerLoadingSpinner" class="spinner-border spinner-border-sm text-secondary d-none" role="status" aria-label="Memuat"></span>
+                                    </div>
+                                    <div class="text-muted fs-12 mt-0.5" id="explorerSubtitle">{{ $initialExplorer['subtitle'] ?? 'Topik & kata kunci yang paling banyak dicari atau dibuka mahasiswa' }}</div>
+                                </div>
+
+                                <div class="explorer-view-switch" role="tablist" aria-label="Mode tampilan analitik">
+                                    <button type="button" class="kms-seg-btn active" id="explorerViewListBtn" onclick="setExplorerViewMode('list')">
+                                        <i class="bi bi-list-ol me-1"></i>Peringkat
+                                    </button>
+                                    <button type="button" class="kms-seg-btn" id="explorerViewChartBtn" onclick="setExplorerViewMode('chart')">
+                                        <i class="bi bi-bar-chart-line me-1"></i>Grafik
+                                    </button>
                                 </div>
                             </div>
-                            
-                            <!-- Line Chart Container -->
-                            <div class="position-relative" style="height: 180px; width: 100%;">
-                                <canvas id="searchTrendChart"></canvas>
+
+                            <!-- Interactive Query Builder Bar -->
+                            <div class="explorer-toolbar">
+                                <select id="explorerMetricSelect" class="form-select explorer-select explorer-select-metric" aria-label="Pilih topik analisis">
+                                    <option value="topik" selected>Topik &amp; kata kunci paling dicari</option>
+                                    <option value="fakultas_akses">Fakultas paling aktif pakai KMS</option>
+                                    <option value="unit_ditanya">Unit / Fakultas paling ramai ditanyakan</option>
+                                    <option value="unit_faq">Unit / Fakultas dengan koleksi FAQ terbanyak</option>
+                                    <option value="tren">Tren aktivitas pencarian (waktu ke waktu)</option>
+                                </select>
+
+                                <select id="explorerPeriodSelect" class="form-select explorer-select explorer-select-period" aria-label="Pilih periode waktu">
+                                    <option value="7d">7 Hari Terakhir</option>
+                                    <option value="30d" selected>30 Hari Terakhir</option>
+                                    <option value="180d">6 Bulan (1 Semester)</option>
+                                    <option value="all">Semua Waktu</option>
+                                    <option value="custom">Pilih Tanggal...</option>
+                                </select>
+
+                                <button type="button" id="explorerDirBtn" class="explorer-btn-toggle" onclick="toggleExplorerSortDir()" title="Balik urutan tertinggi / terendah">
+                                    <i class="bi bi-sort-down" id="explorerDirIcon"></i>
+                                    <span id="explorerDirLabel">Tertinggi</span>
+                                </button>
+                            </div>
+
+                            <!-- Custom Date Range Bar (Collapsible) -->
+                            <div id="explorerCustomDates" class="explorer-date-bar d-none">
+                                <span class="fs-11 fw-semibold text-muted">Rentang:</span>
+                                <input type="date" id="explorerStartDate" class="explorer-date-input" value="{{ ($nowJkt ?? now('Asia/Jakarta'))->copy()->subDays(29)->toDateString() }}" aria-label="Tanggal mulai">
+                                <span class="fs-12 text-muted">&ndash;</span>
+                                <input type="date" id="explorerEndDate" class="explorer-date-input" value="{{ ($nowJkt ?? now('Asia/Jakarta'))->toDateString() }}" aria-label="Tanggal selesai">
+                                <button type="button" class="btn btn-sm rounded-pill px-3 py-1 fs-11 fw-semibold text-white border-0" style="background-color: var(--brand-maroon);" onclick="fetchExplorerData()">
+                                    Terapkan
+                                </button>
+                            </div>
+
+                            <!-- Stage: List / Chart / Empty -->
+                            <div class="explorer-stage">
+                                <div id="explorerListPane" class="d-flex flex-column gap-1"></div>
+
+                                <div id="explorerChartPane" class="d-none">
+                                    <div id="explorerChartLegend" class="d-flex flex-wrap align-items-center justify-content-end gap-3 mb-2 fs-11 text-muted"></div>
+                                    <div class="position-relative" style="height: 195px; width: 100%;">
+                                        <canvas id="explorerDynamicChart"></canvas>
+                                    </div>
+                                </div>
+
+                                <div id="explorerEmptyPane" class="d-none">
+                                    <div class="rounded-3 p-3 d-flex align-items-start gap-3" style="background-color: #FAF9F5; border: 1px dashed #CBD5E1;">
+                                        <div class="stat-icon" style="width: 38px; height: 38px; background-color: #FFFBEB; color: #D97706;">
+                                            <i class="bi bi-sliders2 fs-5"></i>
+                                        </div>
+                                        <div>
+                                            <div class="fw-semibold fs-13 text-dark mb-1" id="explorerEmptyTitle">Belum ada data pada periode ini</div>
+                                            <div class="fs-12 text-muted lh-sm" id="explorerEmptyDesc">Coba ubah rentang tanggal atau pilih pertanyaan lain.</div>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- Footer Tags -->
-                        <div class="pt-3 mt-2 border-top border-light fs-12 text-muted">
-                            Paling dicari: <strong style="color: var(--brand-maroon);">{{ implode(' · ', $topTags ?? ['KRS', 'Pembayaran kuliah', 'Cuti akademik']) }}</strong>
+                        <!-- Dynamic Summary Footer -->
+                        <div class="pt-3 mt-2 border-top border-light d-flex flex-wrap justify-content-between align-items-center gap-2 fs-12 text-muted">
+                            <span id="explorerSummaryLeft" class="text-truncate">{{ $initialExplorer['summary_left'] ?? 'Periode: 30 Hari Terakhir' }}</span>
+                            <span id="explorerSummaryRight" class="fs-11 fw-semibold text-dark tabular-nums flex-shrink-0">{{ $initialExplorer['summary_right'] ?? '' }}</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- Column 2: Kesehatan Konten -->
-                <div class="col-12 col-md-6 col-xl-3">
+                <!-- Right (1.1): Celah Pengetahuan (Pencarian Tanpa Hasil) -->
+                <div class="col-12 col-xl-5">
                     <div class="card-custom d-flex flex-column justify-content-between">
                         <div>
-                            <h2 class="fw-bold fs-15 text-dark mb-3">Kesehatan konten</h2>
-                            
-                            <!-- Donut Chart & Legend -->
-                            <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-                                <!-- Donut Canvas with Center Text -->
-                                <div class="position-relative" style="width: 125px; height: 125px; flex-shrink: 0;">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                                <div>
+                                    <h2 class="fw-bold fs-15 text-dark mb-1">Celah pengetahuan mahasiswa</h2>
+                                    <div class="text-muted fs-12">Pencarian tanpa jawaban cocok (30 hari terakhir)</div>
+                                </div>
+                                @if($searchSuccessRate !== null)
+                                    <span class="exec-pill {{ $searchSuccessRate >= 85 ? 'exec-pill-success' : ($searchSuccessRate >= 65 ? 'exec-pill-warning' : 'exec-pill-danger') }}">
+                                        <i class="bi bi-bullseye"></i>
+                                        {{ $searchSuccessRate }}% terjawab
+                                    </span>
+                                @else
+                                    <span class="exec-pill exec-pill-neutral">
+                                        <i class="bi bi-radar"></i>
+                                        Pantauan aktif
+                                    </span>
+                                @endif
+                            </div>
+
+                            @if(($zeroResultKeywords ?? collect())->isNotEmpty())
+                                <div class="d-flex flex-column gap-2">
+                                    @foreach($zeroResultKeywords as $zg)
+                                        <div class="gap-row">
+                                            <div class="min-w-0 flex-grow-1">
+                                                <div class="fw-semibold fs-13 text-dark text-truncate" title="{{ $zg->keyword }}">&ldquo;{{ $zg->keyword }}&rdquo;</div>
+                                                <div class="fs-11 text-muted d-flex flex-wrap align-items-center gap-1 mt-0.5">
+                                                    <span class="fw-semibold" style="color: var(--brand-maroon);">{{ $zg->count }}&times; dicari</span>
+                                                    <span>&middot;</span>
+                                                    <span class="text-truncate">{{ $zg->top_segment }}</span>
+                                                </div>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                                <a href="{{ route('superadmin.daftarFAQ', ['search' => $zg->keyword]) }}" class="gap-action-chip" title="Cari topik serupa di Daftar FAQ">
+                                                    <i class="bi bi-search"></i>
+                                                    <span>Cek FAQ</span>
+                                                </a>
+                                                <a href="{{ route('superadmin.katakunci') }}" class="gap-action-chip" title="Kelola daftar kata kunci">
+                                                    <i class="bi bi-tag"></i>
+                                                    <span>Tag</span>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @else
+                                <div class="rounded-3 p-3 d-flex align-items-start gap-3" style="background-color: #FAF9F5; border: 1px dashed #CBD5E1;">
+                                    <div class="stat-icon" style="width: 38px; height: 38px; background-color: #ECFDF5; color: #059669;">
+                                        <i class="bi bi-check2-circle fs-5"></i>
+                                    </div>
+                                    <div>
+                                        <div class="fw-semibold fs-13 text-dark mb-1">Belum ada pencarian buntu tercatat</div>
+                                        <div class="fs-12 text-muted lh-sm">
+                                            Saat mahasiswa atau tamu mencari topik yang belum tersedia di FAQ, kata kunci beserta asal fakultasnya otomatis muncul di sini agar tim ADMIK bisa segera menindaklanjuti.
+                                        </div>
+                                    </div>
+                                </div>
+                            @endif
+                        </div>
+
+                        <div class="pt-3 mt-3 border-top border-light d-flex justify-content-between align-items-center fs-11 text-muted">
+                            <span>Total gagal temu (30 hari): <strong class="text-dark tabular-nums">{{ $zeroResultTotal ?? 0 }}</strong></span>
+                            <a href="{{ route('superadmin.daftarFAQ') }}" class="fw-semibold text-decoration-none" style="color: var(--brand-maroon);">Kelola FAQ &rarr;</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Row 3: Titik Macet Validasi (1.2), Kesehatan & Kesegaran Konten (#4 + 1.4), Panggilan & Tindakan Cepat (1.3 + #3) -->
+            <div class="row g-3 g-xl-4 mb-4">
+                <!-- Col 1 (1.2): Titik Antrean Validasi & Beban Unit -->
+                <div class="col-12 col-lg-6 col-xl-5">
+                    <div class="card-custom d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                                <div>
+                                    <h2 class="fw-bold fs-15 text-dark mb-1">Titik antrean validasi &amp; unit</h2>
+                                    <div class="text-muted fs-12">Lacak apakah antrean tertahan di Fakultas/Unit atau meja ADMIK</div>
+                                </div>
+                                @if(($overdueWaitingCount ?? 0) > 0)
+                                    <span class="exec-pill exec-pill-danger tabular-nums">{{ $overdueWaitingCount }} macet &gt;3 hari</span>
+                                @else
+                                    <span class="exec-pill exec-pill-success">Alur lancar</span>
+                                @endif
+                            </div>
+
+                            <!-- Stage Breakdown -->
+                            <div class="d-flex flex-column gap-2 mb-3">
+                                <a href="{{ route('superadmin.daftarFAQ', ['status' => 'Menunggu Validasi Unit']) }}" class="pipeline-stage-item">
+                                    <div class="d-flex align-items-center gap-2 min-w-0">
+                                        <span class="legend-dot flex-shrink-0" style="background-color: #2563EB;"></span>
+                                        <div class="min-w-0">
+                                            <div class="fw-semibold fs-13 text-dark text-truncate">Tahap 1 &middot; Validator Unit / Fakultas</div>
+                                            <div class="fs-11 text-muted">Pemeriksaan substansi awal tingkat unit</div>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                        @if(($unitOverdueCount ?? 0) > 0)
+                                            <span class="exec-pill exec-pill-danger tabular-nums">{{ $unitOverdueCount }} &gt;3h</span>
+                                        @endif
+                                        <span class="fw-bold fs-15 text-dark tabular-nums">{{ $unitWaitingCount ?? 0 }}</span>
+                                    </div>
+                                </a>
+
+                                <a href="{{ route('superadmin.daftarFAQ', ['status' => 'Menunggu Validasi Admik']) }}" class="pipeline-stage-item">
+                                    <div class="d-flex align-items-center gap-2 min-w-0">
+                                        <span class="legend-dot flex-shrink-0" style="background-color: #85172C;"></span>
+                                        <div class="min-w-0">
+                                            <div class="fw-semibold fs-13 text-dark text-truncate">Tahap 2 &middot; Validator ADMIK (Pusat)</div>
+                                            <div class="fs-11 text-muted">Verifikasi akhir sebelum siap tayang</div>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                        @if(($admikOverdueCount ?? 0) > 0)
+                                            <span class="exec-pill exec-pill-danger tabular-nums">{{ $admikOverdueCount }} &gt;3h</span>
+                                        @endif
+                                        <span class="fw-bold fs-15 text-dark tabular-nums">{{ $admikWaitingCount ?? 0 }}</span>
+                                    </div>
+                                </a>
+
+                                <a href="{{ route('superadmin.daftarFAQ', ['status' => 'Diterima']) }}" class="pipeline-stage-item">
+                                    <div class="d-flex align-items-center gap-2 min-w-0">
+                                        <span class="legend-dot flex-shrink-0" style="background-color: #0284C7;"></span>
+                                        <div class="min-w-0">
+                                            <div class="fw-semibold fs-13 text-dark text-truncate">Siap Terbit (Diterima)</div>
+                                            <div class="fs-11 text-muted">Lolos validasi, menunggu publikasi / jadwal</div>
+                                        </div>
+                                    </div>
+                                    <span class="fw-bold fs-15 text-dark tabular-nums flex-shrink-0">{{ $disetujuiCount ?? 0 }}</span>
+                                </a>
+                            </div>
+
+                            <!-- Unit Breakdown -->
+                            <div class="pt-2 border-top border-light">
+                                <div class="d-flex justify-content-between align-items-center mb-1.5">
+                                    <span class="fs-11 fw-bold text-uppercase text-muted" style="letter-spacing: 0.05em;">Pantauan per Unit / Fakultas</span>
+                                    <a href="{{ route('superadmin.kelolaUnit') }}" class="fs-11 fw-semibold text-decoration-none" style="color: var(--brand-maroon);">Kelola unit &rarr;</a>
+                                </div>
+                                @forelse(($unitBottlenecks ?? collect()) as $ub)
+                                    <a href="{{ route('superadmin.daftarFAQ', ['unit_id' => $ub->id]) }}" class="unit-queue-row">
+                                        <div class="d-flex align-items-center gap-2 min-w-0">
+                                            <i class="bi {{ $ub->is_pusat ? 'bi-bank2' : 'bi-building' }} text-muted fs-12 flex-shrink-0"></i>
+                                            <span class="fs-12 fw-medium text-dark text-truncate">{{ $ub->nama }}</span>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2 flex-shrink-0 fs-11 tabular-nums">
+                                            @if($ub->overdue > 0)
+                                                <span class="fw-bold text-danger">{{ $ub->overdue }} &gt;3h</span>
+                                            @endif
+                                            @if($ub->waiting_total > 0)
+                                                <span class="badge rounded-pill" style="background-color: #EFF6FF; color: #1D4ED8; font-weight: 600;">{{ $ub->waiting_total }} antrean</span>
+                                            @else
+                                                <span class="text-muted">{{ $ub->terbit }} terbit</span>
+                                            @endif
+                                        </div>
+                                    </a>
+                                @empty
+                                    <div class="fs-12 text-muted py-2">Belum ada unit terdaftar.</div>
+                                @endforelse
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Col 2 (#4 Fix + 1.4 Stale): Kesehatan & Kesegaran Konten -->
+                <div class="col-12 col-lg-6 col-xl-4">
+                    <div class="card-custom d-flex flex-column justify-content-between">
+                        <div>
+                            <h2 class="fw-bold fs-15 text-dark mb-3">Kesehatan &amp; kesegaran konten</h2>
+
+                            <!-- Donut Chart & Legend (Fixed Overflow #4) -->
+                            <div class="health-chart-wrap mb-3">
+                                <div class="health-donut-box">
                                     <canvas id="contentHealthChart"></canvas>
                                     <div class="position-absolute top-50 start-50 translate-middle text-center" style="pointer-events: none;">
-                                        <div class="fw-bold fs-15 text-dark lh-1">{{ $totalFaq ?? 0 }}</div>
+                                        <div class="fw-bold fs-15 text-dark lh-1 tabular-nums">{{ $totalFaq ?? 0 }}</div>
                                         <div class="fs-11 text-muted" style="font-size: 0.65rem !important;">Total FAQ</div>
                                     </div>
                                 </div>
 
-                                <!-- Breakdown Legend -->
-                                <div class="flex-grow-1 ps-2">
-                                    <div class="d-flex align-items-center justify-content-between fs-12 py-1">
-                                        <div class="d-flex align-items-center">
-                                            <span class="legend-dot" style="background-color: #236B64;"></span>
+                                <div class="health-legend-list">
+                                    <div class="health-legend-row">
+                                        <div class="health-legend-label">
+                                            <span class="legend-dot flex-shrink-0" style="background-color: #236B64;"></span>
                                             <span class="text-secondary">Terbit</span>
                                         </div>
-                                        <strong class="text-dark">{{ $terbitCount ?? 0 }}</strong>
+                                        <span class="health-legend-count">{{ $terbitCount ?? 0 }}</span>
                                     </div>
-                                    <div class="d-flex align-items-center justify-content-between fs-12 py-1">
-                                        <div class="d-flex align-items-center">
-                                            <span class="legend-dot" style="background-color: #0284C7;"></span>
+                                    <div class="health-legend-row">
+                                        <div class="health-legend-label">
+                                            <span class="legend-dot flex-shrink-0" style="background-color: #0284C7;"></span>
                                             <span class="text-secondary">Diterima</span>
                                         </div>
-                                        <strong class="text-dark">{{ $disetujuiCount ?? 0 }}</strong>
+                                        <span class="health-legend-count">{{ $disetujuiCount ?? 0 }}</span>
                                     </div>
-                                    <div class="d-flex align-items-center justify-content-between fs-12 py-1">
-                                        <div class="d-flex align-items-center">
-                                            <span class="legend-dot" style="background-color: #2563EB;"></span>
+                                    <div class="health-legend-row">
+                                        <div class="health-legend-label">
+                                            <span class="legend-dot flex-shrink-0" style="background-color: #2563EB;"></span>
                                             <span class="text-secondary">Menunggu Validasi</span>
                                         </div>
-                                        <strong class="text-dark">{{ $menungguCount ?? 0 }}</strong>
+                                        <span class="health-legend-count">{{ $menungguCount ?? 0 }}</span>
                                     </div>
-                                    <div class="d-flex align-items-center justify-content-between fs-12 py-1">
-                                        <div class="d-flex align-items-center">
-                                            <span class="legend-dot" style="background-color: #DC2626;"></span>
+                                    <div class="health-legend-row">
+                                        <div class="health-legend-label">
+                                            <span class="legend-dot flex-shrink-0" style="background-color: #DC2626;"></span>
                                             <span class="text-secondary">Ditolak</span>
                                         </div>
-                                        <strong class="text-dark">{{ $ditolakCount ?? 0 }}</strong>
+                                        <span class="health-legend-count">{{ $ditolakCount ?? 0 }}</span>
                                     </div>
-                                    <div class="d-flex align-items-center justify-content-between fs-12 py-1">
-                                        <div class="d-flex align-items-center">
-                                            <span class="legend-dot" style="background-color: #1E293B;"></span>
+                                    <div class="health-legend-row">
+                                        <div class="health-legend-label">
+                                            <span class="legend-dot flex-shrink-0" style="background-color: #1E293B;"></span>
                                             <span class="text-secondary">Draf</span>
                                         </div>
-                                        <strong class="text-dark">{{ $draftCount ?? 0 }}</strong>
+                                        <span class="health-legend-count">{{ $draftCount ?? 0 }}</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Green Notice Box -->
-                        <div class="rounded-3 p-2 d-flex align-items-center gap-2" style="background-color: #ECFDF5; border: 1px solid #D1FAE5;">
-                            <i class="bi bi-check-circle text-success fs-5"></i>
-                            <div class="fs-11" style="color: #065F46; line-height: 1.35;">
-                                {{ $terbitCount ?? 0 }} FAQ terbit telah melewati validasi sumber resmi.
-                            </div>
+                        <!-- 1.4 Indikator Konten Usang (> 6 bulan) -->
+                        <div class="d-flex flex-column gap-2">
+                            @if(($staleFaqCount ?? 0) > 0)
+                                <div class="rounded-3 p-2.5 d-flex align-items-start justify-content-between gap-2" style="background-color: #FFFBEB; border: 1px solid #FDE68A; padding: 0.7rem 0.85rem;">
+                                    <div class="d-flex align-items-start gap-2 min-w-0">
+                                        <i class="bi bi-clock-history text-warning fs-5 flex-shrink-0" style="color: #D97706 !important;"></i>
+                                        <div class="fs-11" style="color: #92400E; line-height: 1.4;">
+                                            <strong>{{ $staleFaqCount }} dari {{ $terbitCount ?? 0 }} FAQ terbit</strong> belum ditinjau &gt; 6 bulan
+                                            @if(($oldestStaleDays ?? 0) > 0)
+                                                (terlama {{ $oldestStaleDays }} hari).
+                                            @endif
+                                        </div>
+                                    </div>
+                                    <a href="{{ route('superadmin.daftarFAQ', ['status' => 'Usang']) }}" class="gap-action-chip flex-shrink-0" style="border-color: #F59E0B; color: #92400E;">
+                                        Tinjau &rarr;
+                                    </a>
+                                </div>
+                            @else
+                                <div class="rounded-3 p-2.5 d-flex align-items-center gap-2" style="background-color: #ECFDF5; border: 1px solid #D1FAE5; padding: 0.7rem 0.85rem;">
+                                    <i class="bi bi-check-circle text-success fs-5 flex-shrink-0"></i>
+                                    <div class="fs-11" style="color: #065F46; line-height: 1.4;">
+                                        Seluruh <strong>{{ $terbitCount ?? 0 }} FAQ terbit</strong> mutakhir (ditinjau dalam 6 bulan terakhir).
+                                    </div>
+                                </div>
+                            @endif
                         </div>
                     </div>
                 </div>
 
-                <!-- Column 3: Tindakan Cepat -->
-                <div class="col-12 col-md-6 col-xl-3">
+                <!-- Col 3 (1.3 Call Monitor + #3 Clean Quick Actions) -->
+                <div class="col-12 col-xl-3">
                     <div class="card-custom d-flex flex-column justify-content-between">
                         <div>
-                            <h2 class="fw-bold fs-15 text-dark mb-3">Tindakan cepat</h2>
+                            <!-- 1.3 Ringkasan Panggilan Layanan Akademik -->
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <h2 class="fw-bold fs-15 text-dark mb-0">Panggilan konsultasi</h2>
+                                <span class="fs-11 text-muted">7 hari</span>
+                            </div>
 
-                            <!-- Action Item 1 -->
-                            <a href="{{ route('superadmin.pengguna-akses') }}" class="quick-action-item">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="stat-icon" style="width: 36px; height: 36px; background-color: #EFF6FF; color: #2563EB;">
-                                        <i class="bi bi-person-plus fs-6"></i>
-                                    </div>
-                                    <div>
-                                        <div class="fw-bold fs-13 text-dark lh-sm">Kelola pengguna</div>
-                                        <div class="fs-11 text-muted">{{ $totalActiveUsers ?? 0 }} akun internal aktif</div>
-                                    </div>
+                            <div class="call-mini-grid mb-2">
+                                <div class="call-mini-cell">
+                                    <div class="fw-bold fs-16 text-dark tabular-nums">{{ $callStats->weekly_total ?? 0 }}</div>
+                                    <div class="fs-10 text-muted">Masuk</div>
                                 </div>
-                                <i class="bi bi-chevron-right text-muted fs-12"></i>
-                            </a>
-
-                            <!-- Action Item 2 -->
-                            <a href="{{ route('superadmin.pengguna-akses') }}" class="quick-action-item">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="stat-icon" style="width: 36px; height: 36px; background-color: #EEF2FF; color: #4F46E5;">
-                                        <i class="bi bi-key fs-6"></i>
-                                    </div>
-                                    <div>
-                                        <div class="fw-bold fs-13 text-dark lh-sm">Atur hak akses</div>
-                                        <div class="fs-11 text-muted">{{ $totalRolesCount ?? 3 }} peran pengelola</div>
-                                    </div>
+                                <div class="call-mini-cell">
+                                    <div class="fw-bold fs-16 text-success tabular-nums">{{ $callStats->answered ?? 0 }}</div>
+                                    <div class="fs-10 text-muted">Terlayani</div>
                                 </div>
-                                <i class="bi bi-chevron-right text-muted fs-12"></i>
-                            </a>
+                                <div class="call-mini-cell">
+                                    <div class="fw-bold fs-16 {{ ($callStats->missed_or_waiting ?? 0) > 0 ? 'text-danger' : 'text-dark' }} tabular-nums">{{ $callStats->missed_or_waiting ?? 0 }}</div>
+                                    <div class="fs-10 text-muted">Terlewat</div>
+                                </div>
+                            </div>
 
-                            <!-- Action Item 3 -->
+                            <div class="fs-11 text-muted mb-3 pb-3 border-bottom border-light">
+                                @if(($callStats->waiting_now ?? 0) > 0)
+                                    <span class="text-danger fw-semibold"><i class="bi bi-telephone-inbound-fill me-1"></i>{{ $callStats->waiting_now }} panggilan sedang menunggu dijawab.</span>
+                                @elseif(!empty($callStats->top_fakultas))
+                                    Terbanyak dari: <strong class="text-dark">{{ $callStats->top_fakultas }}</strong>
+                                @else
+                                    Belum ada panggilan langsung dalam 7 hari terakhir.
+                                @endif
+                            </div>
+
+                            <!-- #3 Tindakan Cepat (Deduplicated) -->
+                            <h2 class="fw-bold fs-15 text-dark mb-2">Tindakan cepat</h2>
+
                             <a href="{{ route('superadmin.daftarFAQ') }}" class="quick-action-item">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="stat-icon" style="width: 36px; height: 36px; background-color: #F0FDF4; color: #0D9488;">
-                                        <i class="bi bi-journal-check fs-6"></i>
+                                <div class="d-flex align-items-center gap-2 min-w-0">
+                                    <div class="stat-icon" style="width: 34px; height: 34px; background-color: #FCEEEF; color: #85172C;">
+                                        <i class="bi bi-shield-check fs-6"></i>
                                     </div>
-                                    <div>
-                                        <div class="fw-bold fs-13 text-dark lh-sm">Kelola seluruh FAQ</div>
-                                        <div class="fs-11 text-muted">{{ $totalFaq ?? 0 }} pengetahuan kampus</div>
+                                    <div class="min-w-0">
+                                        <div class="fw-bold fs-13 text-dark lh-sm text-truncate">Override &amp; kelola FAQ</div>
+                                        <div class="fs-11 text-muted text-truncate">{{ $totalFaq ?? 0 }} FAQ &middot; Hak penuh ADMIK</div>
                                     </div>
                                 </div>
                                 <i class="bi bi-chevron-right text-muted fs-12"></i>
                             </a>
 
-                            <!-- Action Item 4: Pengaturan Sistem -->
-                            <a href="{{ route('superadmin.pengaturanSistem') }}" class="quick-action-item">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="stat-icon" style="width: 36px; height: 36px; background-color: #FEF2F2; color: #85172C;">
+                            <a href="{{ route('superadmin.kelolaUnit') }}" class="quick-action-item">
+                                <div class="d-flex align-items-center gap-2 min-w-0">
+                                    <div class="stat-icon" style="width: 34px; height: 34px; background-color: #F0FDF4; color: #0D9488;">
+                                        <i class="bi bi-building-gear fs-6"></i>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="fw-bold fs-13 text-dark lh-sm text-truncate">Kelola unit &amp; fakultas</div>
+                                        <div class="fs-11 text-muted text-truncate">{{ $activeUnitsCount ?? 0 }} unit aktif terdaftar</div>
+                                    </div>
+                                </div>
+                                <i class="bi bi-chevron-right text-muted fs-12"></i>
+                            </a>
+
+                            <a href="{{ route('superadmin.pengguna-akses') }}" class="quick-action-item">
+                                <div class="d-flex align-items-center gap-2 min-w-0">
+                                    <div class="stat-icon" style="width: 34px; height: 34px; background-color: #EFF6FF; color: #2563EB;">
+                                        <i class="bi bi-people fs-6"></i>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="fw-bold fs-13 text-dark lh-sm text-truncate">Pengguna &amp; hak akses</div>
+                                        <div class="fs-11 text-muted text-truncate">{{ $totalActiveUsers ?? 0 }} akun &middot; {{ $totalRolesCount ?? 3 }} peran</div>
+                                    </div>
+                                </div>
+                                <i class="bi bi-chevron-right text-muted fs-12"></i>
+                            </a>
+
+                            <a href="{{ route('superadmin.pengaturanSistem') }}" class="quick-action-item mb-0">
+                                <div class="d-flex align-items-center gap-2 min-w-0">
+                                    <div class="stat-icon" style="width: 34px; height: 34px; background-color: #EEF2FF; color: #4F46E5;">
                                         <i class="bi bi-sliders fs-6"></i>
                                     </div>
-                                    <div>
-                                        <div class="fw-bold fs-13 text-dark lh-sm">Pengaturan sistem</div>
-                                        <div class="fs-11 text-muted">Bobot rekomendasi &amp; waktu idle</div>
+                                    <div class="min-w-0">
+                                        <div class="fw-bold fs-13 text-dark lh-sm text-truncate">Pengaturan sistem</div>
+                                        <div class="fs-11 text-muted text-truncate">Bobot rekomendasi &amp; idle</div>
                                     </div>
                                 </div>
                                 <i class="bi bi-chevron-right text-muted fs-12"></i>
                             </a>
-                        </div>
-
-                        <!-- Footer Note -->
-                        <div class="fs-11 text-muted pt-2">
-                            Semua akses tercatat dalam riwayat.
                         </div>
                     </div>
                 </div>
@@ -412,10 +699,12 @@
                                 <tbody>
                                     @forelse(($topDislikedFaqs ?? collect()) as $df)
                                         <tr>
-                                            <td class="fw-bold" style="color: var(--brand-maroon);">{{ $df->id }}</td>
+                                            <td class="fw-bold" style="color: var(--brand-maroon);">
+                                                <a href="{{ route('superadmin.daftarFAQ', ['search' => $df->id]) }}" class="text-decoration-none" style="color: var(--brand-maroon);" title="Tinjau / Override FAQ {{ $df->id }}">{{ $df->id }}</a>
+                                            </td>
                                             <td class="text-dark">{{ \Illuminate\Support\Str::limit($df->pertanyaan, 52) }}</td>
-                                            <td class="text-center fw-bold text-danger"><i class="bi bi-hand-thumbs-down-fill me-1"></i>{{ $df->dislikes_count ?? 0 }}</td>
-                                            <td class="text-center text-muted">{{ $df->views_count ?? 0 }}</td>
+                                            <td class="text-center fw-bold text-danger tabular-nums"><i class="bi bi-hand-thumbs-down-fill me-1"></i>{{ $df->dislikes_count ?? 0 }}</td>
+                                            <td class="text-center text-muted tabular-nums">{{ $df->views_count ?? 0 }}</td>
                                         </tr>
                                     @empty
                                         <tr>
@@ -568,97 +857,138 @@
 
 
 
-    document.addEventListener('DOMContentLoaded', function () {
-        // --- 1. Line Chart: Apa yang dicari mahasiswa? ---
-        const ctxLine = document.getElementById('searchTrendChart').getContext('2d');
-        
-        // Gradient fill for area under curve
-        const gradientFill = ctxLine.createLinearGradient(0, 0, 0, 180);
-        gradientFill.addColorStop(0, 'rgba(133, 23, 44, 0.16)');
-        gradientFill.addColorStop(1, 'rgba(133, 23, 44, 0.00)');
+    const explorerEndpoint = {{ \Illuminate\Support\Js::from(route('superadmin.dashboard.explorer')) }};
+    let explorerState = {{ \Illuminate\Support\Js::from($initialExplorer ?? ['metric' => 'topik', 'period' => '30d', 'dir' => 'desc', 'default_view' => 'list', 'has_data' => false, 'items' => [], 'chart' => ['type' => 'bar', 'stacked' => false, 'labels' => [], 'full_labels' => [], 'datasets' => []]]) }};
+    let explorerViewMode = explorerState.default_view || 'list';
+    let explorerSortDir = explorerState.dir || 'desc';
+    let explorerChartInstance = null;
+    let explorerAbortController = null;
 
-        const trendLabelsData = {{ \Illuminate\Support\Js::from($trendLabels ?? ['15 Okt', '16 Okt', '17 Okt', '18 Okt', '19 Okt', '20 Okt', '21 Okt']) }};
-        const trendCountsData = {{ \Illuminate\Support\Js::from($trendCounts ?? [10, 15, 12, 18, 20, 16, 22]) }};
-        const maxTrendVal = Math.max(...trendCountsData, 10);
-        const lastTrendVal = String(trendCountsData[trendCountsData.length - 1] ?? 0);
+    function escExplorerHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
 
-        // Custom plugin to draw the pill marker at the peak/last data point
-        const peakCalloutPlugin = {
-            id: 'peakCallout',
-            afterDatasetsDraw(chart) {
-                const { ctx } = chart;
-                const meta = chart.getDatasetMeta(0);
-                const lastPoint = meta.data[meta.data.length - 1];
+    function syncExplorerControls() {
+        const metricEl = document.getElementById('explorerMetricSelect');
+        const periodEl = document.getElementById('explorerPeriodSelect');
+        const customEl = document.getElementById('explorerCustomDates');
+        const dirBtn = document.getElementById('explorerDirBtn');
+        const dirIcon = document.getElementById('explorerDirIcon');
+        const dirLabel = document.getElementById('explorerDirLabel');
+        const listBtn = document.getElementById('explorerViewListBtn');
+        const chartBtn = document.getElementById('explorerViewChartBtn');
 
-                if (!lastPoint) return;
+        if (customEl && periodEl) {
+            customEl.classList.toggle('d-none', periodEl.value !== 'custom');
+        }
+        if (dirBtn && metricEl) {
+            dirBtn.classList.toggle('d-none', metricEl.value === 'tren');
+        }
+        if (dirIcon && dirLabel) {
+            dirIcon.className = explorerSortDir === 'asc' ? 'bi bi-sort-up' : 'bi bi-sort-down';
+            dirLabel.textContent = explorerSortDir === 'asc' ? 'Terendah' : 'Tertinggi';
+        }
+        if (listBtn && chartBtn) {
+            listBtn.classList.toggle('active', explorerViewMode === 'list');
+            chartBtn.classList.toggle('active', explorerViewMode === 'chart');
+        }
+    }
 
-                const x = lastPoint.x;
-                const y = lastPoint.y;
-                const text = lastTrendVal;
+    function renderExplorerList(items) {
+        const listPane = document.getElementById('explorerListPane');
+        if (!listPane) return;
 
-                ctx.save();
-                ctx.font = '600 11px "Inter", sans-serif';
-                const textWidth = ctx.measureText(text).width;
-                const pillWidth = textWidth + 14;
-                const pillHeight = 20;
-                const pillX = x - pillWidth / 2 - 10;
-                const pillY = y - 28;
+        listPane.innerHTML = (items || []).map((item, idx) => {
+            const tag = item.href ? 'a' : 'div';
+            const hrefAttr = item.href ? ` href="${escExplorerHtml(item.href)}"` : '';
+            const badgeHtml = item.badge
+                ? `<span class="badge rounded-pill" style="background-color: #F8FAFC; color: #475569; border: 1px solid #E2E8F0; font-weight: 600;">${escExplorerHtml(item.badge)}</span>`
+                : '';
+            const suffix = item.unit_suffix ? ` <span class="fw-normal text-muted">${escExplorerHtml(item.unit_suffix)}</span>` : '';
+            const pct = Math.max(0, Math.min(100, Number(item.bar_pct || 0)));
 
-                // Draw pill background
-                ctx.fillStyle = '#0F172A';
-                ctx.beginPath();
-                ctx.roundRect(pillX, pillY, pillWidth, pillHeight, 10);
-                ctx.fill();
+            return `
+                <${tag}${hrefAttr} class="topic-rank-row">
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <span class="topic-rank-num">${idx + 1}</span>
+                            <span class="fw-semibold fs-13 text-dark text-truncate" title="${escExplorerHtml(item.label)}">${escExplorerHtml(item.label)}</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-shrink-0 fs-11">
+                            ${badgeHtml}
+                            <span class="fw-bold text-dark tabular-nums">${escExplorerHtml(item.value_fmt)}${suffix}</span>
+                        </div>
+                    </div>
+                    <div class="topic-bar-track">
+                        <div class="topic-bar-fill" style="width: ${pct}%;"></div>
+                    </div>
+                </${tag}>
+            `;
+        }).join('');
+    }
 
-                // Draw pill text
-                ctx.fillStyle = '#FFFFFF';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(text, pillX + pillWidth / 2, pillY + pillHeight / 2);
+    function renderExplorerChart(chartCfg) {
+        const canvas = document.getElementById('explorerDynamicChart');
+        const legendEl = document.getElementById('explorerChartLegend');
+        if (!canvas || !chartCfg) return;
 
-                // Small dot on the point
-                ctx.fillStyle = '#85172C';
-                ctx.beginPath();
-                ctx.arc(x, y, 4, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.strokeStyle = '#FFFFFF';
-                ctx.lineWidth = 2;
-                ctx.stroke();
+        if (explorerChartInstance) {
+            explorerChartInstance.destroy();
+            explorerChartInstance = null;
+        }
 
-                ctx.restore();
-            }
-        };
-
-        new Chart(ctxLine, {
-            type: 'line',
-            data: {
-                labels: trendLabelsData,
-                datasets: [{
-                    label: 'Pencarian',
-                    data: trendCountsData,
-                    borderColor: '#85172C',
-                    borderWidth: 2.5,
-                    backgroundColor: gradientFill,
-                    fill: true,
+        const datasetsCfg = (chartCfg.datasets || []).map((ds, i) => {
+            if (chartCfg.type === 'line') {
+                return {
+                    label: ds.label,
+                    data: ds.data || [],
+                    borderColor: ds.borderColor || '#85172C',
+                    backgroundColor: ds.backgroundColor || 'rgba(133, 23, 44, 0.12)',
+                    borderWidth: i === 0 ? 2.5 : 1.75,
+                    fill: i === 0,
                     tension: 0.35,
-                    pointRadius: trendCountsData.map(() => 0),
-                    pointHoverRadius: 6,
-                    pointHoverBackgroundColor: '#85172C',
-                    pointHoverBorderColor: '#FFFFFF',
-                    pointHoverBorderWidth: 2
-                }]
+                    pointRadius: (ds.data || []).length <= 10 ? 3 : 0,
+                    pointHoverRadius: 5
+                };
+            }
+            return {
+                label: ds.label,
+                data: ds.data || [],
+                backgroundColor: ds.backgroundColor || '#85172C',
+                borderRadius: 5,
+                maxBarThickness: 32
+            };
+        });
+
+        if (legendEl) {
+            if (datasetsCfg.length > 1) {
+                legendEl.innerHTML = datasetsCfg.map(ds => `
+                    <span class="d-inline-flex align-items-center gap-1">
+                        <span class="legend-dot me-0" style="background-color: ${escExplorerHtml(ds.borderColor || ds.backgroundColor)};"></span>${escExplorerHtml(ds.label)}
+                    </span>
+                `).join('');
+                legendEl.classList.remove('d-none');
+            } else {
+                legendEl.innerHTML = '';
+                legendEl.classList.add('d-none');
+            }
+        }
+
+        const fullLabels = chartCfg.full_labels || chartCfg.labels || [];
+        explorerChartInstance = new Chart(canvas.getContext('2d'), {
+            type: chartCfg.type === 'line' ? 'line' : 'bar',
+            data: {
+                labels: chartCfg.labels || [],
+                datasets: datasetsCfg
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                layout: {
-                    padding: {
-                        left: 4,
-                        right: 16,
-                        top: 24,
-                        bottom: 0
-                    }
-                },
                 plugins: {
                     legend: { display: false },
                     tooltip: {
@@ -667,22 +997,29 @@
                         bodyFont: { size: 12, family: 'Inter' },
                         padding: 8,
                         cornerRadius: 8,
-                        displayColors: false
+                        callbacks: {
+                            title: function(items) {
+                                const idx = items?.[0]?.dataIndex ?? 0;
+                                return fullLabels[idx] || items?.[0]?.label || '';
+                            }
+                        }
                     }
                 },
                 scales: {
                     x: {
+                        stacked: Boolean(chartCfg.stacked),
                         grid: { display: false },
                         border: { display: false },
                         ticks: {
-                            color: '#94A3B8',
+                            color: '#64748B',
                             font: { size: 11, family: 'Inter' }
                         }
                     },
                     y: {
-                        min: 0,
-                        suggestedMax: Math.ceil(maxTrendVal * 1.25),
+                        stacked: Boolean(chartCfg.stacked),
+                        beginAtZero: true,
                         ticks: {
+                            precision: 0,
                             color: '#94A3B8',
                             font: { size: 11, family: 'Inter' }
                         },
@@ -693,9 +1030,125 @@
                         border: { display: false }
                     }
                 }
-            },
-            plugins: [peakCalloutPlugin]
+            }
         });
+    }
+
+    function renderExplorerState(data) {
+        explorerState = data || explorerState;
+        const subEl = document.getElementById('explorerSubtitle');
+        const listPane = document.getElementById('explorerListPane');
+        const chartPane = document.getElementById('explorerChartPane');
+        const emptyPane = document.getElementById('explorerEmptyPane');
+        const emptyTitle = document.getElementById('explorerEmptyTitle');
+        const emptyDesc = document.getElementById('explorerEmptyDesc');
+        const sumLeft = document.getElementById('explorerSummaryLeft');
+        const sumRight = document.getElementById('explorerSummaryRight');
+
+        if (subEl) subEl.textContent = explorerState.subtitle || '';
+        if (sumLeft) sumLeft.textContent = explorerState.summary_left || '';
+        if (sumRight) sumRight.textContent = explorerState.summary_right || '';
+
+        syncExplorerControls();
+
+        if (!explorerState.has_data) {
+            listPane?.classList.add('d-none');
+            chartPane?.classList.add('d-none');
+            emptyPane?.classList.remove('d-none');
+            if (emptyTitle) emptyTitle.textContent = explorerState.empty_title || 'Belum ada data pada periode ini';
+            if (emptyDesc) emptyDesc.textContent = explorerState.empty_desc || 'Coba ubah rentang tanggal atau pilih pertanyaan lain.';
+            return;
+        }
+
+        emptyPane?.classList.add('d-none');
+        if (explorerViewMode === 'chart') {
+            listPane?.classList.add('d-none');
+            chartPane?.classList.remove('d-none');
+            requestAnimationFrame(() => renderExplorerChart(explorerState.chart));
+        } else {
+            chartPane?.classList.add('d-none');
+            listPane?.classList.remove('d-none');
+            renderExplorerList(explorerState.items || []);
+        }
+    }
+
+    window.setExplorerViewMode = function (mode) {
+        explorerViewMode = mode === 'chart' ? 'chart' : 'list';
+        renderExplorerState(explorerState);
+    };
+
+    window.toggleExplorerSortDir = function () {
+        explorerSortDir = explorerSortDir === 'desc' ? 'asc' : 'desc';
+        fetchExplorerData();
+    };
+
+    window.fetchExplorerData = function () {
+        const metricEl = document.getElementById('explorerMetricSelect');
+        const periodEl = document.getElementById('explorerPeriodSelect');
+        const startEl = document.getElementById('explorerStartDate');
+        const endEl = document.getElementById('explorerEndDate');
+        const spinner = document.getElementById('explorerLoadingSpinner');
+        if (!metricEl || !periodEl) return;
+
+        const metric = metricEl.value;
+        const period = periodEl.value;
+        if (metric === 'tren') {
+            explorerViewMode = 'chart';
+        }
+
+        const params = new URLSearchParams({
+            metric: metric,
+            period: period,
+            dir: explorerSortDir
+        });
+        if (period === 'custom' && startEl?.value && endEl?.value) {
+            params.set('start_date', startEl.value);
+            params.set('end_date', endEl.value);
+        }
+
+        if (explorerAbortController) {
+            explorerAbortController.abort();
+        }
+        explorerAbortController = new AbortController();
+        spinner?.classList.remove('d-none');
+
+        fetch(`${explorerEndpoint}?${params.toString()}`, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+            signal: explorerAbortController.signal
+        })
+            .then(r => r.json())
+            .then(res => {
+                if (res && res.status === 'ok' && res.data) {
+                    renderExplorerState(res.data);
+                }
+            })
+            .catch(err => {
+                if (err?.name !== 'AbortError') {
+                    console.error(err);
+                }
+            })
+            .finally(() => {
+                spinner?.classList.add('d-none');
+            });
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const metricEl = document.getElementById('explorerMetricSelect');
+        const periodEl = document.getElementById('explorerPeriodSelect');
+
+        metricEl?.addEventListener('change', function () {
+            explorerViewMode = this.value === 'tren' ? 'chart' : 'list';
+            fetchExplorerData();
+        });
+
+        periodEl?.addEventListener('change', function () {
+            syncExplorerControls();
+            if (this.value !== 'custom') {
+                fetchExplorerData();
+            }
+        });
+
+        renderExplorerState(explorerState);
 
         // --- 2. Donut Chart: Kesehatan Konten ---
         const ctxDonut = document.getElementById('contentHealthChart').getContext('2d');

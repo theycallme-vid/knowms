@@ -20,7 +20,7 @@
     <!-- Shared Table & Super Admin Styles -->
     <link rel="stylesheet" href="{{ asset('css/validator/style.css') }}">
     <link rel="stylesheet" href="{{ asset('css/dataentry/style.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/superadmin/style.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/superadmin/style.css') }}?v={{ @filemtime(public_path('css/superadmin/style.css')) ?: 1 }}">
 
     @include('partials.milestone-modal-helper')
 
@@ -289,12 +289,12 @@
         <!-- Content -->
         <div class="content-area">
 
-            <!-- Page Header (Read-Only Monitoring untuk Super Admin) -->
+            <!-- Page Header (Monitoring + Hak Override Manager ADMIK) -->
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-end gap-3 mb-4">
                 <div>
                     <h1 class="page-title mb-1">Daftar FAQ</h1>
                     <p class="fs-13 text-muted mb-0">
-                        Pantau seluruh pertanyaan, jawaban, status validasi, dan riwayat versi FAQ di portal mahasiswa.
+                        Pantau seluruh pertanyaan, status validasi, kesegaran konten, serta gunakan hak override Manager ADMIK bila diperlukan.
                     </p>
                 </div>
             </div>
@@ -378,7 +378,7 @@
                                 <th>Pertanyaan</th>
                                 <th style="width:185px;">Unit</th>
                                 <th style="width:225px;">Status</th>
-                                <th style="width:120px;" class="text-end pe-4">Aksi</th>
+                                <th style="width:210px;" class="text-end pe-4">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -438,6 +438,8 @@
                                     <td>
                                         @php
                                             $schedInfoDaftar = ($status === 'Diterima' && $latestVersion) ? $latestVersion->getPublishScheduleInfo() : null;
+                                            $verUpdatedRef   = $latestVersion?->updated_at ?? $latestVersion?->created_at ?? $faq->updated_at;
+                                            $isStalePublished = $status === 'Terbit' && $verUpdatedRef && $verUpdatedRef->diffInDays(now()) >= 180;
                                         @endphp
                                         @if($status === 'Diterima' && !empty($schedInfoDaftar['is_scheduled']))
                                             <div class="status-cell-stack">
@@ -452,18 +454,34 @@
                                                 @endif
                                             </div>
                                         @else
-                                            <span class="badge-status {{ $statusClass }}" style="{{ $status === 'Menunggu Validasi Unit' ? 'background-color:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE;' : '' }}">
-                                                <i class="bi {{ $statusIcon }}"></i>
-                                                {{ $statusLabel }}
-                                            </span>
+                                            <div class="status-cell-stack">
+                                                <span class="badge-status {{ $statusClass }}" style="{{ $status === 'Menunggu Validasi Unit' ? 'background-color:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE;' : '' }}">
+                                                    <i class="bi {{ $statusIcon }}"></i>
+                                                    {{ $statusLabel }}
+                                                </span>
+                                                @if($isStalePublished)
+                                                    <span class="status-subnote" style="color: #B45309; font-weight: 600;">
+                                                        <i class="bi bi-clock-history me-1"></i>Perlu tinjau (&gt;6 bln)
+                                                    </span>
+                                                @endif
+                                            </div>
                                         @endif
                                     </td>
 
-                                    <!-- Aksi Read-Only (Hanya Lihat Detail & Riwayat Versi) -->
+                                    <!-- Aksi (Lihat Detail & Override Manager ADMIK) -->
                                     <td class="text-end pe-4">
                                         <div class="d-inline-flex gap-2 align-items-center justify-content-end">
                                             <button type="button" class="btn-action btn-action-view" onclick="viewSuperAdminFaqDetail('{{ $faq->id }}')">
                                                 <i class="bi bi-eye"></i> Lihat
+                                            </button>
+                                            <button type="button"
+                                                    class="btn-action btn-action-edit"
+                                                    data-faq-id="{{ $faq->id }}"
+                                                    data-faq-question="{{ $faq->pertanyaan }}"
+                                                    data-faq-status="{{ $status }}"
+                                                    onclick="openSuperAdminOverrideFromBtn(this)"
+                                                    title="Tindakan Override Manager ADMIK">
+                                                <i class="bi bi-shield-check"></i> Override
                                             </button>
                                         </div>
                                     </td>
@@ -500,6 +518,81 @@
 
 <!-- Bootstrap JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Modal Tindakan Override Manager ADMIK -->
+<div class="modal fade" id="modalOverrideFaq" tabindex="-1" aria-labelledby="modalOverrideFaqTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 520px;">
+        <div class="modal-content kms-modal-content">
+            <form id="overrideFaqForm" method="POST" action="">
+                @csrf
+                <div class="kms-modal-header">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="kms-modal-badge-icon" style="background-color: #FCEEEF; color: #85172C;">
+                            <i class="bi bi-shield-check"></i>
+                        </span>
+                        <div>
+                            <h5 class="kms-modal-title" id="modalOverrideFaqTitle">Override Status FAQ</h5>
+                            <div class="fs-11 text-muted">Otoritas Manager ADMIK &middot; Tercatat dalam riwayat audit</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup" style="font-size: 0.75rem;"></button>
+                </div>
+
+                <div class="kms-modal-body">
+                    <div class="p-3 rounded-3 mb-3" style="background-color: #FAF9F5; border: 1px solid #EAEAE4;">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <span class="badge rounded-pill fw-bold" style="background-color: #85172C; color: #FFFFFF; font-size: 0.72rem;" id="overrideFaqCode">FAQ-0000</span>
+                            <span class="fs-11 text-muted">Status saat ini: <strong class="text-dark" id="overrideFaqCurrentStatus">-</strong></span>
+                        </div>
+                        <div class="fw-semibold text-dark fs-13 mt-1" id="overrideFaqQuestion">-</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold fs-12 text-dark mb-2">Pilih Tindakan Override</label>
+                        <div class="d-flex flex-column gap-2">
+                            <label class="d-flex align-items-start gap-2 p-2.5 rounded-3 border bg-white" style="cursor:pointer; padding: 0.65rem 0.85rem;">
+                                <input type="radio" name="status" value="Terbit" class="form-check-input mt-1" checked onchange="syncOverrideNoteRequirement()">
+                                <div>
+                                    <div class="fw-bold fs-13 text-dark" id="overrideLabelTerbit">Terbitkan Sekarang (Tayang ke Mahasiswa)</div>
+                                    <div class="fs-11 text-muted">Langsung menayangkan FAQ ke portal mahasiswa atau menyegarkan stempel tinjauan.</div>
+                                </div>
+                            </label>
+                            <label class="d-flex align-items-start gap-2 p-2.5 rounded-3 border bg-white" style="cursor:pointer; padding: 0.65rem 0.85rem;">
+                                <input type="radio" name="status" value="Diterima" class="form-check-input mt-1" onchange="syncOverrideNoteRequirement()">
+                                <div>
+                                    <div class="fw-bold fs-13 text-dark">Setujui ke Antrean Siap Terbit (Diterima)</div>
+                                    <div class="fs-11 text-muted">Melewati antrean validasi agar Validator ADMIK tinggal menjadwalkan tayang.</div>
+                                </div>
+                            </label>
+                            <label class="d-flex align-items-start gap-2 p-2.5 rounded-3 border bg-white" style="cursor:pointer; padding: 0.65rem 0.85rem;">
+                                <input type="radio" name="status" value="Ditolak" class="form-check-input mt-1" onchange="syncOverrideNoteRequirement()">
+                                <div>
+                                    <div class="fw-bold fs-13 text-danger">Tarik dari Tayang / Minta Revisi (Ditolak)</div>
+                                    <div class="fs-11 text-muted">Menurunkan FAQ dari portal mahasiswa dan mengembalikan ke Data Entry untuk diperbaiki.</div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-1">
+                        <label class="form-label fw-bold fs-12 text-dark mb-1" for="overrideCatatanInput">
+                            Catatan / Alasan Override <span id="overrideCatatanReqBadge" class="text-danger d-none">*Wajib saat menarik/menolak</span>
+                        </label>
+                        <textarea name="catatan" id="overrideCatatanInput" class="form-control rounded-3 fs-12" rows="3" placeholder="Opsional untuk Terbit/Diterima; wajib diisi jika menarik atau menolak FAQ..."></textarea>
+                    </div>
+                </div>
+
+                <div class="kms-modal-footer">
+                    <button type="button" class="btn-kms-cancel" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn-maroon border-0" id="btnSubmitOverrideFaq">
+                        <i class="bi bi-shield-check"></i>
+                        <span>Simpan Perubahan Status</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <!-- Modal Konfirmasi Keluar -->
 @php
@@ -741,16 +834,101 @@
                     `,
                     width: '1080px',
                     showCloseButton: true,
+                    showDenyButton: true,
                     confirmButtonColor: '#85172C',
                     confirmButtonText: 'Tutup',
+                    denyButtonColor: '#0F172A',
+                    denyButtonText: '<i class="bi bi-shield-check me-1"></i>Tindakan Override',
                     customClass: {
                         popup: 'rounded-4 shadow-lg border-0 kms-view-modal'
+                    }
+                }).then((modalResult) => {
+                    if (modalResult.isDenied) {
+                        openSuperAdminOverrideModal(d.id, d.pertanyaan || '-', latest.status || 'Draf');
                     }
                 });
             }
         })
         .catch(err => console.error(err));
     }
+
+    function openSuperAdminOverrideFromBtn(btn) {
+        if (!btn) return;
+        openSuperAdminOverrideModal(
+            btn.getAttribute('data-faq-id') || '',
+            btn.getAttribute('data-faq-question') || '-',
+            btn.getAttribute('data-faq-status') || 'Draf'
+        );
+    }
+
+    function openSuperAdminOverrideModal(faqId, pertanyaan, currentStatus) {
+        const form = document.getElementById('overrideFaqForm');
+        const codeEl = document.getElementById('overrideFaqCode');
+        const statusEl = document.getElementById('overrideFaqCurrentStatus');
+        const qEl = document.getElementById('overrideFaqQuestion');
+        const noteEl = document.getElementById('overrideCatatanInput');
+        const labelTerbitEl = document.getElementById('overrideLabelTerbit');
+        const modalEl = document.getElementById('modalOverrideFaq');
+        if (!form || !modalEl) return;
+
+        form.action = `{{ url('/superadmin/faq') }}/${encodeURIComponent(faqId)}/status`;
+        if (codeEl) codeEl.textContent = faqId;
+        if (statusEl) statusEl.textContent = currentStatus || '-';
+        if (qEl) qEl.textContent = pertanyaan || '-';
+        if (noteEl) noteEl.value = '';
+        if (labelTerbitEl) {
+            labelTerbitEl.textContent = (String(currentStatus).toLowerCase() === 'terbit')
+                ? 'Konfirmasi Masih Berlaku (Segarkan Tanggal Tinjauan)'
+                : 'Terbitkan Sekarang (Tayang ke Mahasiswa)';
+        }
+
+        const defaultRadio = form.querySelector('input[name="status"][value="Terbit"]');
+        if (defaultRadio) defaultRadio.checked = true;
+        syncOverrideNoteRequirement();
+
+        if (window.bootstrap) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    }
+
+    function syncOverrideNoteRequirement() {
+        const form = document.getElementById('overrideFaqForm');
+        const noteEl = document.getElementById('overrideCatatanInput');
+        const reqBadge = document.getElementById('overrideCatatanReqBadge');
+        if (!form || !noteEl) return;
+        const selected = form.querySelector('input[name="status"]:checked')?.value;
+        const isReject = selected === 'Ditolak';
+        noteEl.required = isReject;
+        if (reqBadge) reqBadge.classList.toggle('d-none', !isReject);
+    }
+
+    @if(session('success'))
+    document.addEventListener('DOMContentLoaded', function () {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: {{ \Illuminate\Support\Js::from(session('success')) }},
+                showConfirmButton: false,
+                timer: 3500
+            });
+        }
+    });
+    @endif
+
+    @if(session('error'))
+    document.addEventListener('DOMContentLoaded', function () {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'error',
+                title: 'Perhatian',
+                text: {{ \Illuminate\Support\Js::from(session('error')) }},
+                confirmButtonColor: '#85172C'
+            });
+        }
+    });
+    @endif
 </script>
 </body>
 </html>

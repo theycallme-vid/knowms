@@ -361,21 +361,25 @@ class PortalController extends Controller
     {
         $validated = $request->validate([
             'faq_id'                  => ['nullable', 'string', 'max:20'],
-            'jenis_interaksi'         => ['nullable', 'string', 'in:view,like,dislike'],
+            'jenis_interaksi'         => ['nullable', 'string', 'in:view,like,dislike,zero_result'],
             'keyword'                 => ['nullable', 'string', 'max:255'],
             'hasil'                   => ['nullable', 'integer', 'in:0,1'],
             'items'                   => ['nullable', 'array', 'max:100'],
-            'items.*.faq_id'          => ['required', 'string', 'max:20'],
-            'items.*.jenis_interaksi' => ['nullable', 'string', 'in:view,like,dislike'],
+            'items.*.faq_id'          => ['nullable', 'string', 'max:20'],
+            'items.*.jenis_interaksi' => ['nullable', 'string', 'in:view,like,dislike,zero_result'],
             'items.*.keyword'         => ['nullable', 'string', 'max:255'],
             'items.*.hasil'           => ['nullable', 'integer', 'in:0,1'],
         ]);
 
-        $items = $validated['items'] ?? (!empty($validated['faq_id']) ? [[
-            'faq_id'          => $validated['faq_id'],
+        $hasSingleFaq = !empty($validated['faq_id']);
+        $hasSingleZero = ($validated['jenis_interaksi'] ?? null) === 'zero_result'
+            && trim((string) ($validated['keyword'] ?? '')) !== '';
+
+        $items = $validated['items'] ?? (($hasSingleFaq || $hasSingleZero) ? [[
+            'faq_id'          => $validated['faq_id'] ?? null,
             'jenis_interaksi' => $validated['jenis_interaksi'] ?? null,
             'keyword'         => $validated['keyword'] ?? null,
-            'hasil'           => $validated['hasil'] ?? 1,
+            'hasil'           => $validated['hasil'] ?? ($hasSingleZero ? 0 : 1),
         ]] : []);
 
         if (empty($items)) {
@@ -391,6 +395,9 @@ class PortalController extends Controller
                 $kodeFak = session('kode_fakultas');
                 $kodeAng = session('kode_angkatan');
                 $sessionKey = ($kodeFak && $kodeAng) ? "{$kodeFak}-{$kodeAng}" : $kodeFak;
+                if (!$sessionKey && (session('is_guest') || session('nama_fakultas') === 'Guest')) {
+                    $sessionKey = 'GUEST';
+                }
 
                 $sessionRecord = new TSession();
                 $sessionRecord->kode_fakultas = $sessionKey;
@@ -404,10 +411,10 @@ class PortalController extends Controller
 
             $lastFaqId = null;
             $now = now();
+            $existingZeroLower = null;
 
             foreach ($items as $item) {
-                $faqId = $item['faq_id'];
-                $lastFaqId = $faqId;
+                $faqId = $item['faq_id'] ?? null;
                 $rawKw = trim((string) ($item['keyword'] ?? ''));
                 $hasil = (int) ($item['hasil'] ?? 1);
 
@@ -421,6 +428,45 @@ class PortalController extends Controller
                         $jenisInteraksi = 'view';
                     }
                 }
+
+                if ($jenisInteraksi === 'zero_result') {
+                    $cleanKw = mb_substr(trim((string) preg_replace('/\s+/', ' ', $rawKw)), 0, 120);
+                    $kwLower = mb_strtolower($cleanKw);
+                    if (
+                        mb_strlen($cleanKw) < 2 ||
+                        in_array($kwLower, ['buka-faq', 'buka-faq-guest', 'feedback-membantu', 'feedback-belum'], true)
+                    ) {
+                        continue;
+                    }
+
+                    if ($existingZeroLower === null) {
+                        $existingZeroLower = LogMahasiswa::where('tSession_id', $tsessionId)
+                            ->whereNull('tFaqs_id')
+                            ->where('jenis_interaksi', 'zero_result')
+                            ->pluck('keyword')
+                            ->map(fn ($k) => mb_strtolower(trim((string) $k)))
+                            ->flip()
+                            ->all();
+                    }
+
+                    if (!isset($existingZeroLower[$kwLower])) {
+                        LogMahasiswa::create([
+                            'jenis_interaksi' => 'zero_result',
+                            'keyword'         => $cleanKw,
+                            'hasil'           => 0,
+                            'waktu_pencarian' => $now,
+                            'tSession_id'     => $tsessionId,
+                            'tFaqs_id'        => null,
+                        ]);
+                        $existingZeroLower[$kwLower] = true;
+                    }
+                    continue;
+                }
+
+                if (empty($faqId)) {
+                    continue;
+                }
+                $lastFaqId = $faqId;
 
                 if ($jenisInteraksi === 'view') {
                     // Cegah duplikat view dalam 1 sesi yang sama untuk FAQ yang sama

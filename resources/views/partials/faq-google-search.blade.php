@@ -923,6 +923,33 @@
     let activeSearchQuery = '';
     let suppressDropdownUntilInput = false;
     let isDockingDomMove = false;
+    const loggedZeroQueries = new Set();
+    let zeroResultTimer = null;
+
+    function logZeroResultSearch(rawQ) {
+        const cleanQ = String(rawQ || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        if (cleanQ.length < 2) return;
+        const key = cleanQ.toLowerCase();
+        if (loggedZeroQueries.has(key)) return;
+        if (typeof faqLogUrl === 'undefined' || typeof csrfToken === 'undefined') return;
+        loggedZeroQueries.add(key);
+
+        fetch(faqLogUrl, {
+            method: 'POST',
+            keepalive: true,
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken,
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+                _token: csrfToken,
+                jenis_interaksi: 'zero_result',
+                keyword: cleanQ,
+                hasil: 0
+            })
+        }).catch(() => {});
+    }
 
     // Mesin pencarian publik tersinkronisasi penuh dengan App\Services\FaqSimilarityService:
     // - Proteksi negasi, modalitas, aspek waktu, batas kuantitas, angka, & kode akademik
@@ -1313,6 +1340,10 @@
     }
 
     function renderDropdown(rawQuery) {
+        if (zeroResultTimer) {
+            clearTimeout(zeroResultTimer);
+            zeroResultTimer = null;
+        }
         const q = (rawQuery || '').trim();
         if (!q) {
             closeDropdown();
@@ -1333,6 +1364,13 @@
             dropdownEmptyEl?.classList.remove('d-none');
             dropdownFooterBtn.classList.add('d-none');
             openDropdown();
+            if (q.length >= 3) {
+                zeroResultTimer = setTimeout(() => {
+                    if ((searchInput.value || '').trim() === q) {
+                        logZeroResultSearch(q);
+                    }
+                }, 2000);
+            }
             return;
         }
 
@@ -1387,6 +1425,10 @@
 
     function selectSuggestion(entry) {
         if (!entry) return;
+        if (zeroResultTimer) {
+            clearTimeout(zeroResultTimer);
+            zeroResultTimer = null;
+        }
         searchInput.value = entry.question;
         syncClearButton();
         suppressDropdownUntilInput = true;
@@ -1445,6 +1487,7 @@
         if (matches.length === 0) {
             resultsListEl.style.maxHeight = 'none';
             resultsEmptyEl.classList.remove('d-none');
+            logZeroResultSearch(q);
         } else {
             resultsEmptyEl.classList.add('d-none');
             const autoExpandSingle = matches.length === 1;
@@ -1537,6 +1580,10 @@
     };
 
     window.clearFaqSearch = function () {
+        if (zeroResultTimer) {
+            clearTimeout(zeroResultTimer);
+            zeroResultTimer = null;
+        }
         searchInput.value = '';
         suppressDropdownUntilInput = false;
         syncClearButton();
@@ -1609,6 +1656,13 @@
         });
         dropdownFooterBtn.addEventListener('click', function () {
             window.submitFaqSearch();
+        });
+    }
+
+    const emptyContactLink = dropdownEmptyEl?.querySelector('a');
+    if (emptyContactLink) {
+        emptyContactLink.addEventListener('click', function () {
+            logZeroResultSearch(searchInput.value);
         });
     }
 

@@ -79,6 +79,7 @@ class FaqValidasiLog extends Model
         $ts = $this->created_at?->timezone('Asia/Jakarta');
         $actorName = $this->actor?->nama ?? 'Sistem KMS';
         $actorUnit = $this->actor?->direktorat?->nama ?? $unitName;
+        $isSuperAdmin = strtolower((string) ($this->actor?->role?->nama ?? '')) === 'super admin';
 
         $label = match ($this->tahap . ':' . $this->aksi) {
             'pengajuan:ajukan'    => 'Diajukan oleh Data Entry',
@@ -87,10 +88,10 @@ class FaqValidasiLog extends Model
             'unit:setujui'        => 'Disetujui oleh Validator Unit' . ($actorUnit ? " ({$actorUnit})" : ''),
             'unit:tolak'          => 'Ditolak oleh Validator Unit' . ($actorUnit ? " ({$actorUnit})" : ''),
             'admik:ajukan'        => 'Dibuat Langsung oleh Validator Admik (Siap Terbit)',
-            'admik:setujui'       => 'Disetujui oleh Validator Admik (Diterima)',
-            'admik:tolak'         => 'Ditolak oleh Validator Admik',
+            'admik:setujui'       => $isSuperAdmin ? 'Disetujui ke Siap Terbit (Override Super Admin)' : 'Disetujui oleh Validator Admik (Diterima)',
+            'admik:tolak'         => $isSuperAdmin ? 'Ditarik / Diminta Revisi (Override Super Admin)' : 'Ditolak oleh Validator Admik',
             'publikasi:jadwalkan' => 'Dijadwalkan Publikasi oleh Validator Admik',
-            'publikasi:terbit'    => 'Diterbitkan ke Portal Mahasiswa',
+            'publikasi:terbit'    => $isSuperAdmin ? 'Diterbitkan / Disegarkan (Override Super Admin)' : 'Diterbitkan ke Portal Mahasiswa',
             default               => ucfirst($this->aksi) . ' (' . ucfirst($this->tahap) . ')',
         };
 
