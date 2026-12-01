@@ -4,6 +4,7 @@ namespace App\Http\Controllers\superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PortalController;
+use App\Models\ActivityLog;
 use App\Models\Direktorat;
 use App\Models\Faq;
 use App\Models\FaqVersion;
@@ -15,6 +16,7 @@ use App\Models\Tag;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -25,7 +27,7 @@ use Throwable;
 class PenggunaAksesController extends Controller
 {
     /**
-     * Menampilkan Dashboard Super Admin dengan metrik database real-time & zona waktu Jakarta (GMT+7).
+     * Menampilkan Dashboard Super Admin dengan query agregasi SQL terindeks & zona waktu Jakarta (GMT+7).
      */
     public function dashboard()
     {
@@ -35,15 +37,9 @@ class PenggunaAksesController extends Controller
         $nowJkt = Carbon::now('Asia/Jakarta');
 
         try {
-            $allFaqs = Faq::with(['dataEntry.role', 'direktorat', 'versions.validator.role', 'tags'])
-                ->orderByDesc('created_at')
-                ->get();
-
-            $totalFaq = $allFaqs->count();
-            $faqThisMonth = $allFaqs->filter(fn ($f) => $f->created_at && $f->created_at->timezone('Asia/Jakarta')->isSameMonth($nowJkt))->count();
-
             $allDirs = Direktorat::orderByDesc('is_pusat')->orderBy('nama')->get();
             $pusatDirId = (int) ($allDirs->firstWhere('is_pusat', true)?->id ?? 1);
+            $dirNamesById = $allDirs->pluck('nama', 'id');
             $activeUnitsCount = $allDirs->filter(fn ($d) => (bool) ($d->is_active ?? true))->count();
 
             $unitStatsMap = [];
@@ -62,6 +58,9 @@ class PenggunaAksesController extends Controller
                 ];
             }
 
+            $totalFaq = 0;
+            $faqThisMonth = 0;
+            $faqTerbitThisMonth = 0;
             $terbitCount = 0;
             $disetujuiCount = 0;
             $menungguCount = 0;
@@ -74,15 +73,44 @@ class PenggunaAksesController extends Controller
             $admikOverdueCount = 0;
             $staleFaqCount = 0;
             $freshFaqCount = 0;
-            $oldestStaleDays = 0;
+            $oldestTerbitTs = null;
 
-            foreach ($allFaqs as $faq) {
-                $latestVer = $faq->latest_version;
-                $dirId = (int) ($faq->tDirektorat_id ?: $pusatDirId);
+            $monthStartStr    = $nowJkt->copy()->startOfMonth()->toDateTimeString();
+            $overdueCutoffStr = $nowJkt->copy()->subDays(3)->toDateTimeString();
+            $staleCutoffStr   = $nowJkt->copy()->subDays(180)->toDateTimeString();
+
+            // 1 query SQL agregasi terindeks (memakai idx_tfaqsversion_latest_status & PK tfaqs)
+            // menggantikan full-table load seluruh FAQ, versi, tag, dan user ke RAM PHP.
+            $aggFaqRows = DB::table('tfaqs as f')
+                ->leftJoin('tfaqsversion as fv', function ($j) {
+                    $j->on('fv.tFaqs_id', '=', 'f.id')->where('fv.is_latest', 1);
+                })
+                ->selectRaw('COALESCE(f.tDirektorat_id, ?) as dir_id', [$pusatDirId])
+                ->selectRaw("LOWER(COALESCE(fv.status, 'draf')) as status_norm")
+                ->selectRaw("CASE WHEN LOWER(COALESCE(fv.status, '')) IN ('menunggu validasi unit', 'menunggu validasi admik', 'menunggu validasi', 'submitted', 'pending') AND COALESCE(fv.updated_at, fv.created_at) <= ? THEN 1 ELSE 0 END as is_overdue", [$overdueCutoffStr])
+                ->selectRaw("CASE WHEN LOWER(COALESCE(fv.status, '')) = 'terbit' AND COALESCE(fv.updated_at, fv.created_at, f.updated_at) <= ? THEN 1 ELSE 0 END as is_stale", [$staleCutoffStr])
+                ->selectRaw("CASE WHEN LOWER(COALESCE(fv.status, '')) = 'terbit' AND COALESCE(fv.updated_at, fv.created_at, f.created_at) >= ? THEN 1 ELSE 0 END as is_terbit_month", [$monthStartStr])
+                ->selectRaw("CASE WHEN f.created_at >= ? THEN 1 ELSE 0 END as is_created_month", [$monthStartStr])
+                ->selectRaw('COUNT(*) as total')
+                ->selectRaw("MIN(CASE WHEN LOWER(COALESCE(fv.status, '')) = 'terbit' THEN COALESCE(fv.updated_at, fv.created_at, f.updated_at) END) as oldest_terbit_ts")
+                ->groupBy('dir_id', 'status_norm', 'is_overdue', 'is_stale', 'is_terbit_month', 'is_created_month')
+                ->get();
+
+            foreach ($aggFaqRows as $row) {
+                $cnt = (int) $row->total;
+                $totalFaq += $cnt;
+                if ((int) $row->is_created_month === 1) {
+                    $faqThisMonth += $cnt;
+                }
+                if ((int) $row->is_terbit_month === 1) {
+                    $faqTerbitThisMonth += $cnt;
+                }
+
+                $dirId = (int) ($row->dir_id ?: $pusatDirId);
                 if (!isset($unitStatsMap[$dirId])) {
                     $unitStatsMap[$dirId] = [
                         'id'            => $dirId,
-                        'nama'          => $faq->unit_name,
+                        'nama'          => $dirNamesById[$dirId] ?? 'Direktorat Akademik',
                         'is_pusat'      => $dirId === $pusatDirId,
                         'is_active'     => true,
                         'waiting_unit'  => 0,
@@ -94,56 +122,54 @@ class PenggunaAksesController extends Controller
                     ];
                 }
 
-                if ($latestVer) {
-                    $st = strtolower((string) $latestVer->status);
-                    if ($st === 'terbit') {
-                        $terbitCount++;
-                        $unitStatsMap[$dirId]['terbit']++;
-                        $verTs = $latestVer->updated_at ?? $latestVer->created_at ?? $faq->updated_at;
-                        if ($verTs) {
-                            $ageDays = (int) $verTs->timezone('Asia/Jakarta')->diffInDays($nowJkt);
-                            if ($ageDays >= 180) {
-                                $staleFaqCount++;
-                                $oldestStaleDays = max($oldestStaleDays, $ageDays);
-                            } else {
-                                $freshFaqCount++;
+                $st = (string) $row->status_norm;
+                if ($st === 'terbit') {
+                    $terbitCount += $cnt;
+                    $unitStatsMap[$dirId]['terbit'] += $cnt;
+                    if ((int) $row->is_stale === 1) {
+                        $staleFaqCount += $cnt;
+                        if (!empty($row->oldest_terbit_ts)) {
+                            $tsCandidate = Carbon::parse($row->oldest_terbit_ts)->timezone('Asia/Jakarta');
+                            if ($oldestTerbitTs === null || $tsCandidate->lt($oldestTerbitTs)) {
+                                $oldestTerbitTs = $tsCandidate;
                             }
-                        } else {
-                            $freshFaqCount++;
                         }
-                    } elseif ($st === 'diterima') {
-                        $disetujuiCount++;
-                    } elseif (FaqVersion::isWaitingValidation($st)) {
-                        $menungguCount++;
-                        $isOverdue = $latestVer->updated_at && $latestVer->updated_at->timezone('Asia/Jakarta')->diffInDays($nowJkt) >= 3;
-                        if ($isOverdue) {
-                            $overdueWaitingCount++;
-                            $unitStatsMap[$dirId]['overdue']++;
-                        }
-                        if ($st === 'menunggu validasi unit') {
-                            $unitWaitingCount++;
-                            if ($isOverdue) {
-                                $unitOverdueCount++;
-                            }
-                            $unitStatsMap[$dirId]['waiting_unit']++;
-                        } else {
-                            $admikWaitingCount++;
-                            if ($isOverdue) {
-                                $admikOverdueCount++;
-                            }
-                            $unitStatsMap[$dirId]['waiting_admik']++;
-                        }
-                        $unitStatsMap[$dirId]['waiting_total']++;
-                    } elseif ($st === 'ditolak') {
-                        $ditolakCount++;
-                        $unitStatsMap[$dirId]['ditolak']++;
                     } else {
-                        $draftCount++;
+                        $freshFaqCount += $cnt;
                     }
+                } elseif ($st === 'diterima') {
+                    $disetujuiCount += $cnt;
+                } elseif (FaqVersion::isWaitingValidation($st)) {
+                    $menungguCount += $cnt;
+                    $isOverdue = ((int) $row->is_overdue === 1);
+                    if ($isOverdue) {
+                        $overdueWaitingCount += $cnt;
+                        $unitStatsMap[$dirId]['overdue'] += $cnt;
+                    }
+                    if ($st === 'menunggu validasi unit') {
+                        $unitWaitingCount += $cnt;
+                        if ($isOverdue) {
+                            $unitOverdueCount += $cnt;
+                        }
+                        $unitStatsMap[$dirId]['waiting_unit'] += $cnt;
+                    } else {
+                        $admikWaitingCount += $cnt;
+                        if ($isOverdue) {
+                            $admikOverdueCount += $cnt;
+                        }
+                        $unitStatsMap[$dirId]['waiting_admik'] += $cnt;
+                    }
+                    $unitStatsMap[$dirId]['waiting_total'] += $cnt;
+                } elseif ($st === 'ditolak') {
+                    $ditolakCount += $cnt;
+                    $unitStatsMap[$dirId]['ditolak'] += $cnt;
                 } else {
-                    $draftCount++;
+                    $draftCount += $cnt;
                 }
             }
+
+            $totalFaqNonDraft = max(0, $totalFaq - $draftCount);
+            $oldestStaleDays = $oldestTerbitTs ? (int) $oldestTerbitTs->diffInDays($nowJkt) : 0;
 
             $unitBottlenecks = collect($unitStatsMap)
                 ->filter(fn ($u) => $u['is_active'] || $u['waiting_total'] > 0)
@@ -166,24 +192,24 @@ class PenggunaAksesController extends Controller
                 ->map(fn ($u) => (object) $u)
                 ->values();
 
-            $activeUsers = User::with('role')->where('is_active', true)->get();
-            $totalActiveUsers = $activeUsers->count();
-            $deCount = $activeUsers->filter(fn ($u) => strtolower($u->getRoleName()) === 'data entry')->count();
-            $valCount = $activeUsers->filter(fn ($u) => strtolower($u->getRoleName()) === 'validator')->count();
-            $admCount = $activeUsers->filter(fn ($u) => strtolower($u->getRoleName()) === 'super admin')->count();
-
+            $userRoleCounts = User::where('is_active', true)
+                ->selectRaw('tRoles_id, COUNT(*) as total')
+                ->groupBy('tRoles_id')
+                ->pluck('total', 'tRoles_id');
+            $admCount = (int) ($userRoleCounts[1] ?? 0);
+            $deCount  = (int) ($userRoleCounts[2] ?? 0);
+            $valCount = (int) ($userRoleCounts[3] ?? 0);
+            $totalActiveUsers = (int) $userRoleCounts->sum();
             $totalRolesCount = Role::count() ?: 3;
 
-            $trendStart = $nowJkt->copy()->subDays(6)->startOfDay();
-            $logWindowStart = $nowJkt->copy()->subDays(30)->startOfDay();
+            $trendStart       = $nowJkt->copy()->subDays(6)->startOfDay();
+            $prevTrendStart   = $nowJkt->copy()->subDays(13)->startOfDay();
+            $logWindowStart   = $nowJkt->copy()->subDays(29)->startOfDay(); // Sinkron dengan preset Explorer 30d
             $ignoredLogTokens = ['buka-faq', 'buka-faq-guest', 'feedback-membantu', 'feedback-belum'];
 
-            $weeklySearches = Schema::hasTable('tlogmahasiswa')
-                ? DB::table('tlogmahasiswa')
-                    ->where('waktu_pencarian', '>=', $trendStart)
-                    ->whereIn('jenis_interaksi', ['view', 'zero_result'])
-                    ->count()
-                : 0;
+            $weeklySearches = 0;
+            $prevWeeklySearches = 0;
+            $weeklyDeltaPct = null;
 
             // 1.1 Celah Pengetahuan: Pencarian Mahasiswa Tanpa Hasil (30 hari terakhir)
             $zeroResultKeywords = collect();
@@ -191,29 +217,47 @@ class PenggunaAksesController extends Controller
             $realViewSearchCount = 0;
 
             if (Schema::hasTable('tlogmahasiswa')) {
-                $realViewSearchCount = DB::table('tlogmahasiswa')
-                    ->where('jenis_interaksi', 'view')
-                    ->where('waktu_pencarian', '>=', $logWindowStart)
-                    ->count();
+                $weeklyAgg = DB::table('tlogmahasiswa')
+                    ->where('waktu_pencarian', '>=', $prevTrendStart)
+                    ->where(function ($sub) {
+                        $sub->whereIn('jenis_interaksi', ['view', 'zero_result'])
+                            ->orWhere(fn ($zq) => $zq->whereNull('tFaqs_id')->where('hasil', 0));
+                    })
+                    ->selectRaw('SUM(CASE WHEN waktu_pencarian >= ? THEN 1 ELSE 0 END) as curr_total', [$trendStart])
+                    ->selectRaw('SUM(CASE WHEN waktu_pencarian < ? THEN 1 ELSE 0 END) as prev_total', [$trendStart])
+                    ->first();
 
-                $zeroResultTotal = DB::table('tlogmahasiswa')
-                    ->whereNull('tFaqs_id')
-                    ->where('hasil', 0)
-                    ->where('waktu_pencarian', '>=', $logWindowStart)
-                    ->count();
+                $weeklySearches     = (int) ($weeklyAgg->curr_total ?? 0);
+                $prevWeeklySearches = (int) ($weeklyAgg->prev_total ?? 0);
+                $weeklyDeltaPct     = $prevWeeklySearches > 0
+                    ? (int) round((($weeklySearches - $prevWeeklySearches) / $prevWeeklySearches) * 100)
+                    : null;
 
-                $zeroRows = DB::table('tlogmahasiswa')
+                $monthlyAgg = DB::table('tlogmahasiswa')
+                    ->where('waktu_pencarian', '>=', $logWindowStart)
+                    ->selectRaw("SUM(CASE WHEN jenis_interaksi = 'view' THEN 1 ELSE 0 END) as view_total")
+                    ->selectRaw('SUM(CASE WHEN tFaqs_id IS NULL AND hasil = 0 THEN 1 ELSE 0 END) as zero_total')
+                    ->first();
+
+                $realViewSearchCount = (int) ($monthlyAgg->view_total ?? 0);
+                $zeroResultTotal     = (int) ($monthlyAgg->zero_total ?? 0);
+
+                $zeroAggRows = DB::table('tlogmahasiswa')
                     ->leftJoin('tsession', 'tlogmahasiswa.tSession_id', '=', 'tsession.id')
                     ->whereNull('tlogmahasiswa.tFaqs_id')
                     ->where('tlogmahasiswa.hasil', 0)
                     ->where('tlogmahasiswa.waktu_pencarian', '>=', $logWindowStart)
-                    ->orderByDesc('tlogmahasiswa.waktu_pencarian')
-                    ->limit(500)
-                    ->get(['tlogmahasiswa.keyword', 'tlogmahasiswa.waktu_pencarian', 'tsession.kode_fakultas']);
+                    ->selectRaw("LOWER(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_lower")
+                    ->selectRaw("MIN(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_sample")
+                    ->selectRaw('tsession.kode_fakultas as kode_fakultas')
+                    ->selectRaw('COUNT(*) as cnt')
+                    ->selectRaw('MAX(tlogmahasiswa.waktu_pencarian) as last_at')
+                    ->groupBy('kw_lower', 'tsession.kode_fakultas')
+                    ->get();
 
                 $groupedZero = [];
-                foreach ($zeroRows as $zr) {
-                    $cleanKw = trim((string) preg_replace('/\s+/', ' ', (string) ($zr->keyword ?? '')));
+                foreach ($zeroAggRows as $zr) {
+                    $cleanKw = trim((string) preg_replace('/\s+/', ' ', (string) ($zr->kw_sample ?? '')));
                     $kwLower = mb_strtolower($cleanKw);
                     if (mb_strlen($cleanKw) < 2 || in_array($kwLower, $ignoredLogTokens, true)) {
                         continue;
@@ -224,7 +268,8 @@ class PenggunaAksesController extends Controller
                         ? 'Tamu / Umum'
                         : PortalController::resolveNamaFakultas($kodeFak);
 
-                    $tsVal = $zr->waktu_pencarian ? Carbon::parse($zr->waktu_pencarian)->timezone('Asia/Jakarta') : $nowJkt;
+                    $tsVal = $zr->last_at ? Carbon::parse($zr->last_at)->timezone('Asia/Jakarta') : $nowJkt;
+                    $cnt   = (int) $zr->cnt;
 
                     if (!isset($groupedZero[$kwLower])) {
                         $groupedZero[$kwLower] = [
@@ -235,11 +280,11 @@ class PenggunaAksesController extends Controller
                         ];
                     }
 
-                    $groupedZero[$kwLower]['count']++;
+                    $groupedZero[$kwLower]['count'] += $cnt;
                     if ($tsVal->gt($groupedZero[$kwLower]['last_at'])) {
                         $groupedZero[$kwLower]['last_at'] = $tsVal;
                     }
-                    $groupedZero[$kwLower]['segments'][$segLabel] = ($groupedZero[$kwLower]['segments'][$segLabel] ?? 0) + 1;
+                    $groupedZero[$kwLower]['segments'][$segLabel] = ($groupedZero[$kwLower]['segments'][$segLabel] ?? 0) + $cnt;
                 }
 
                 $zeroResultKeywords = collect($groupedZero)
@@ -275,17 +320,24 @@ class PenggunaAksesController extends Controller
                 null,
                 'desc',
                 $nowJkt,
-                $allFaqs,
                 $allDirs
             );
 
             // 1.3 Pantauan Panggilan Konsultasi Langsung (7 hari terakhir dari tvideocall)
+            $allowedCallIds = Setting::getAllowedCallUnitIds();
+            $callTargetUnits = $allDirs
+                ->filter(fn ($d) => in_array((int) $d->id, $allowedCallIds, true))
+                ->pluck('nama')
+                ->values()
+                ->all();
+
             $callStats = (object) [
                 'weekly_total'      => 0,
                 'answered'          => 0,
                 'missed_or_waiting' => 0,
                 'waiting_now'       => 0,
                 'top_fakultas'      => null,
+                'target_units'      => $callTargetUnits,
             ];
 
             if (Schema::hasTable('tvideocall')) {
@@ -295,7 +347,8 @@ class PenggunaAksesController extends Controller
 
                 $callStats->weekly_total = $recentCalls->count();
                 $callStats->answered = $recentCalls->filter(function ($c) {
-                    return strtolower((string) $c->status) === 'connected' || !empty($c->admin_id);
+                    $stCall = strtolower((string) $c->status);
+                    return $stCall === 'connected' || ($stCall !== 'waiting' && !empty($c->admin_id));
                 })->count();
                 $callStats->missed_or_waiting = $recentCalls->filter(function ($c) {
                     $stCall = strtolower((string) $c->status);
@@ -305,6 +358,7 @@ class PenggunaAksesController extends Controller
                 $twoHoursAgo = $nowJkt->copy()->subHours(2);
                 $callStats->waiting_now = $recentCalls->filter(function ($c) use ($twoHoursAgo) {
                     return strtolower((string) $c->status) === 'waiting'
+                        && empty($c->admin_id)
                         && $c->created_at
                         && Carbon::parse($c->created_at)->timezone('Asia/Jakarta')->gte($twoHoursAgo);
                 })->count();
@@ -318,88 +372,81 @@ class PenggunaAksesController extends Controller
                     ->first() ?: null;
             }
 
+            // Statistik Views, Likes & Dislikes memakai covering index + cache 30s, hanya hydrate <= 10 FAQ teratas
             $interactionSummary = LogMahasiswa::getFaqInteractionSummary();
             $totalViewsCount    = 0;
             $totalLikesCount    = 0;
             $totalDislikesCount = 0;
 
-            foreach ($allFaqs as $f) {
-                $st = $interactionSummary[$f->id] ?? ['views' => 0, 'likes' => 0, 'dislikes' => 0];
-                $f->views_count    = $st['views'];
-                $f->likes_count    = $st['likes'];
-                $f->dislikes_count = $st['dislikes'];
+            $nonZeroStats = [];
+            $dislikedStats = [];
 
+            foreach ($interactionSummary as $fid => $st) {
                 $totalViewsCount    += $st['views'];
                 $totalLikesCount    += $st['likes'];
                 $totalDislikesCount += $st['dislikes'];
+
+                if ($st['views'] > 0 || $st['likes'] > 0) {
+                    $nonZeroStats[$fid] = $st;
+                }
+                if ($st['dislikes'] > 0) {
+                    $dislikedStats[$fid] = $st;
+                }
             }
 
-            $topViewedFaqs = $allFaqs
-                ->sortByDesc(fn ($f) => ($f->views_count * 100) + $f->likes_count)
-                ->take(5)
-                ->values();
+            $feedbackTotal = $totalLikesCount + $totalDislikesCount;
+            $helpfulRate = $feedbackTotal > 0
+                ? (int) round(($totalLikesCount / $feedbackTotal) * 100)
+                : null;
 
-            $topDislikedFaqs = $allFaqs
-                ->filter(fn ($f) => $f->dislikes_count > 0)
-                ->sortByDesc('dislikes_count')
-                ->take(5)
-                ->values();
-
-            $recentVersions = FaqVersion::with(['faq.dataEntry.role', 'faq.direktorat', 'validator.role'])
-                ->orderByDesc('updated_at')
-                ->take(8)
-                ->get();
-
-            $activities = $recentVersions->map(function ($ver) {
-                $st = strtolower($ver->status ?? 'draf');
-                $timeJkt = ($ver->updated_at ?? $ver->created_at ?? Carbon::now('Asia/Jakarta'))->timezone('Asia/Jakarta');
-
-                if ($st === 'terbit') {
-                    $actorName = $ver->validator?->nama ?? $ver->faq?->dataEntry?->nama ?? 'Validator';
-                    $actorRole = $ver->validator?->getRoleName() ?: 'Validator';
-                    $actionLabel = 'Menerbitkan FAQ';
-                    $statusLabel = 'Terbit';
-                    $badgeClass = 'badge-status-terbit';
-                } elseif ($st === 'diterima') {
-                    $actorName = $ver->validator?->nama ?? 'Validator';
-                    $actorRole = $ver->validator?->getRoleName() ?: 'Validator';
-                    $actionLabel = 'Menerima FAQ';
-                    $statusLabel = 'Diterima';
-                    $badgeClass = 'badge-status-selesai';
-                } elseif (FaqVersion::isWaitingValidation($st)) {
-                    $actorName = $ver->faq?->dataEntry?->nama ?? 'Data Entry';
-                    $actorRole = $ver->faq?->dataEntry?->getRoleName() ?: 'Data Entry';
-                    $actionLabel = $st === 'menunggu validasi unit' ? 'Mengajukan FAQ ke Unit' : 'Mengajukan FAQ ke Admik';
-                    $statusLabel = $ver->status;
-                    $badgeClass = 'badge-status-validasi';
-                } elseif ($st === 'ditolak') {
-                    $actorName = $ver->validator?->nama ?? 'Validator';
-                    $actorRole = $ver->validator?->getRoleName() ?: 'Validator';
-                    $actionLabel = 'Menolak / Minta Revisi';
-                    $statusLabel = $ver->getRejectionBadgeLabel($ver->faq?->direktorat?->nama);
-                    $badgeClass = 'badge-status-revisi';
-                } else {
-                    $actorName = $ver->faq?->dataEntry?->nama ?? 'Data Entry';
-                    $actorRole = $ver->faq?->dataEntry?->getRoleName() ?: 'Data Entry';
-                    $actionLabel = 'Menyimpan Draf FAQ';
-                    $statusLabel = 'Draf';
-                    $badgeClass = 'badge-status-selesai';
+            uasort($nonZeroStats, fn ($a, $b) => (($b['views'] * 100) + $b['likes']) <=> (($a['views'] * 100) + $a['likes']));
+            uasort($dislikedStats, function ($a, $b) {
+                if ($b['dislikes'] !== $a['dislikes']) {
+                    return $b['dislikes'] <=> $a['dislikes'];
                 }
-
-                return (object) [
-                    'waktu'       => $timeJkt->translatedFormat('d M Y, H:i') . ' WIB',
-                    'pengguna'    => $actorName,
-                    'role'        => $actorRole,
-                    'aktivitas'   => $actionLabel,
-                    'detail'      => ($ver->tFaqs_id ? $ver->tFaqs_id . ' — ' : '') . ($ver->faq?->pertanyaan ?? 'Pembaruan konten FAQ'),
-                    'status'      => $statusLabel,
-                    'badge_class' => $badgeClass,
-                ];
+                return $b['views'] <=> $a['views'];
             });
+
+            $topViewedSlice   = array_slice($nonZeroStats, 0, 5, true);
+            $topDislikedSlice = array_slice($dislikedStats, 0, 5, true);
+            $topIdsNeeded     = array_values(array_unique(array_merge(array_keys($topViewedSlice), array_keys($topDislikedSlice))));
+            $topFaqQuestions  = !empty($topIdsNeeded)
+                ? Faq::whereIn('id', $topIdsNeeded)->pluck('pertanyaan', 'id')
+                : collect();
+
+            $topViewedFaqs = collect();
+            foreach ($topViewedSlice as $fid => $st) {
+                if (!$topFaqQuestions->has($fid)) {
+                    continue;
+                }
+                $topViewedFaqs->push((object) [
+                    'id'             => $fid,
+                    'pertanyaan'     => (string) $topFaqQuestions[$fid],
+                    'views_count'    => $st['views'],
+                    'likes_count'    => $st['likes'],
+                    'dislikes_count' => $st['dislikes'],
+                ]);
+            }
+
+            $topDislikedFaqs = collect();
+            foreach ($topDislikedSlice as $fid => $st) {
+                if (!$topFaqQuestions->has($fid)) {
+                    continue;
+                }
+                $topDislikedFaqs->push((object) [
+                    'id'             => $fid,
+                    'pertanyaan'     => (string) $topFaqQuestions[$fid],
+                    'views_count'    => $st['views'],
+                    'likes_count'    => $st['likes'],
+                    'dislikes_count' => $st['dislikes'],
+                ]);
+            }
         } catch (Throwable $e) {
             Log::warning('Gagal memuat statistik dashboard Super Admin: ' . $e->getMessage());
             $totalFaq = 0;
+            $totalFaqNonDraft = 0;
             $faqThisMonth = 0;
+            $faqTerbitThisMonth = 0;
             $terbitCount = 0;
             $disetujuiCount = 0;
             $menungguCount = 0;
@@ -421,9 +468,13 @@ class PenggunaAksesController extends Controller
             $admCount = 0;
             $totalRolesCount = 3;
             $weeklySearches = 0;
+            $prevWeeklySearches = 0;
+            $weeklyDeltaPct = null;
             $zeroResultKeywords = collect();
             $zeroResultTotal = 0;
+            $realViewSearchCount = 0;
             $searchSuccessRate = null;
+            $helpfulRate = null;
             $initialExplorer = [
                 'metric'        => 'topik',
                 'period'        => '30d',
@@ -445,8 +496,8 @@ class PenggunaAksesController extends Controller
                 'missed_or_waiting' => 0,
                 'waiting_now'       => 0,
                 'top_fakultas'      => null,
+                'target_units'      => [],
             ];
-            $activities = collect();
             $totalViewsCount = 0;
             $totalLikesCount = 0;
             $totalDislikesCount = 0;
@@ -457,7 +508,9 @@ class PenggunaAksesController extends Controller
         return view('superadmin.dashboard', compact(
             'nowJkt',
             'totalFaq',
+            'totalFaqNonDraft',
             'faqThisMonth',
+            'faqTerbitThisMonth',
             'terbitCount',
             'disetujuiCount',
             'menungguCount',
@@ -479,12 +532,15 @@ class PenggunaAksesController extends Controller
             'admCount',
             'totalRolesCount',
             'weeklySearches',
+            'prevWeeklySearches',
+            'weeklyDeltaPct',
             'initialExplorer',
             'zeroResultKeywords',
             'zeroResultTotal',
+            'realViewSearchCount',
             'searchSuccessRate',
+            'helpfulRate',
             'callStats',
-            'activities',
             'totalViewsCount',
             'totalLikesCount',
             'totalDislikesCount',
@@ -531,7 +587,6 @@ class PenggunaAksesController extends Controller
         ?string $endDate,
         string $dir,
         Carbon $nowJkt,
-        ?\Illuminate\Support\Collection $preloadedFaqs = null,
         ?\Illuminate\Support\Collection $preloadedDirs = null
     ): array {
         $from = null;
@@ -605,8 +660,6 @@ class PenggunaAksesController extends Controller
 
         try {
             if ($metric === 'topik') {
-                $faqs = $preloadedFaqs ?? Faq::with('tags')->get();
-                $faqById = $faqs->keyBy('id');
                 $genericTagLowers = ['umum', 'akademik', 'teknik', 'politeknik ubaya'];
                 $resolveFaqTopic = static function ($faq) use ($genericTagLowers): string {
                     if (!$faq) {
@@ -638,17 +691,36 @@ class PenggunaAksesController extends Controller
                         });
                     $applyTimeRange($q, 'tlogmahasiswa.waktu_pencarian');
 
-                    $rows = $q->orderByDesc('tlogmahasiswa.waktu_pencarian')
-                        ->limit(3000)
-                        ->get(['tlogmahasiswa.jenis_interaksi', 'tlogmahasiswa.keyword', 'tlogmahasiswa.hasil', 'tlogmahasiswa.tFaqs_id', 'tsession.kode_fakultas']);
+                    // Agregasi langsung di SQL tanpa batas 3.000 baris agar 6 Bulan / Semua Waktu tetap akurat
+                    $aggTopicRows = $q
+                        ->selectRaw('tlogmahasiswa.jenis_interaksi, tlogmahasiswa.hasil, tlogmahasiswa.tFaqs_id, tsession.kode_fakultas')
+                        ->selectRaw("LOWER(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_lower")
+                        ->selectRaw("MIN(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_sample")
+                        ->selectRaw('COUNT(*) as cnt')
+                        ->groupBy('tlogmahasiswa.jenis_interaksi', 'tlogmahasiswa.hasil', 'tlogmahasiswa.tFaqs_id', 'tsession.kode_fakultas', 'kw_lower')
+                        ->get();
+
+                    $neededFaqIds = [];
+                    foreach ($aggTopicRows as $r) {
+                        $cleanKw = trim((string) preg_replace('/\s+/', ' ', (string) ($r->kw_sample ?? '')));
+                        $kwLower = mb_strtolower($cleanKw);
+                        $isTyped = mb_strlen($cleanKw) >= 2 && !in_array($kwLower, $ignoredLogTokens, true);
+                        if (!$isTyped && !empty($r->tFaqs_id)) {
+                            $neededFaqIds[] = (string) $r->tFaqs_id;
+                        }
+                    }
+                    $neededFaqIds = array_values(array_unique($neededFaqIds));
+                    $faqById = !empty($neededFaqIds)
+                        ? Faq::with('tags')->whereIn('id', $neededFaqIds)->get()->keyBy('id')
+                        : collect();
 
                     $groups = [];
                     $totalMatched = 0;
 
-                    foreach ($rows as $r) {
+                    foreach ($aggTopicRows as $r) {
                         $jenis = strtolower((string) ($r->jenis_interaksi ?? ''));
                         $isZero = ($jenis === 'zero_result') || (empty($r->tFaqs_id) && (int) ($r->hasil ?? 1) === 0);
-                        $cleanKw = trim((string) preg_replace('/\s+/', ' ', (string) ($r->keyword ?? '')));
+                        $cleanKw = trim((string) preg_replace('/\s+/', ' ', (string) ($r->kw_sample ?? '')));
                         $kwLower = mb_strtolower($cleanKw);
                         $isTyped = mb_strlen($cleanKw) >= 2 && !in_array($kwLower, $ignoredLogTokens, true);
 
@@ -664,7 +736,8 @@ class PenggunaAksesController extends Controller
                             continue;
                         }
 
-                        $totalMatched++;
+                        $cnt = (int) $r->cnt;
+                        $totalMatched += $cnt;
                         $kodeRaw = trim((string) ($r->kode_fakultas ?? ''));
                         $segShort = ($kodeRaw === '' || strtoupper($kodeRaw) === 'GUEST')
                             ? 'Tamu / Umum'
@@ -673,8 +746,8 @@ class PenggunaAksesController extends Controller
                         if (!isset($groups[$key])) {
                             $groups[$key] = ['label' => $topicLabel, 'count' => 0, 'segments' => []];
                         }
-                        $groups[$key]['count']++;
-                        $groups[$key]['segments'][$segShort] = ($groups[$key]['segments'][$segShort] ?? 0) + 1;
+                        $groups[$key]['count'] += $cnt;
+                        $groups[$key]['segments'][$segShort] = ($groups[$key]['segments'][$segShort] ?? 0) + $cnt;
                     }
 
                     if (!empty($groups)) {
@@ -751,33 +824,17 @@ class PenggunaAksesController extends Controller
                         });
                     $applyTimeRange($q, 'tlogmahasiswa.waktu_pencarian');
 
-                    $aggRows = $q->select(
-                        'tsession.kode_fakultas',
-                        'tlogmahasiswa.jenis_interaksi',
-                        'tlogmahasiswa.hasil',
-                        DB::raw('COUNT(*) as total'),
-                        DB::raw('COUNT(DISTINCT tlogmahasiswa.tSession_id) as sess_cnt')
-                    )
-                        ->groupBy('tsession.kode_fakultas', 'tlogmahasiswa.jenis_interaksi', 'tlogmahasiswa.hasil')
+                    // 1 query SQL gabungan menggantikan 2 query JOIN identik
+                    $facRows = $q
+                        ->selectRaw("CASE WHEN tsession.kode_fakultas IS NULL OR TRIM(tsession.kode_fakultas) = '' OR UPPER(TRIM(tsession.kode_fakultas)) = 'GUEST' THEN 'GUEST' ELSE LEFT(TRIM(tsession.kode_fakultas), 2) END as fac_code")
+                        ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(tlogmahasiswa.jenis_interaksi, '')) = 'zero_result' OR (COALESCE(tlogmahasiswa.jenis_interaksi, '') = '' AND COALESCE(tlogmahasiswa.hasil, 1) = 0) THEN 1 ELSE 0 END) as unanswered_cnt")
+                        ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(tlogmahasiswa.jenis_interaksi, '')) = 'zero_result' OR (COALESCE(tlogmahasiswa.jenis_interaksi, '') = '' AND COALESCE(tlogmahasiswa.hasil, 1) = 0) THEN 0 ELSE 1 END) as answered_cnt")
+                        ->selectRaw('COUNT(DISTINCT tlogmahasiswa.tSession_id) as sess_cnt')
+                        ->groupBy('fac_code')
                         ->get();
 
-                    $sessMap = [];
-                    $qSess = DB::table('tlogmahasiswa')
-                        ->leftJoin('tsession', 'tlogmahasiswa.tSession_id', '=', 'tsession.id')
-                        ->where(function ($sub) {
-                            $sub->whereIn('tlogmahasiswa.jenis_interaksi', ['view', 'zero_result'])
-                                ->orWhere(fn ($zq) => $zq->whereNull('tlogmahasiswa.tFaqs_id')->where('tlogmahasiswa.hasil', 0));
-                        });
-                    $applyTimeRange($qSess, 'tlogmahasiswa.waktu_pencarian');
-                    foreach ($qSess->select('tsession.kode_fakultas', DB::raw('COUNT(DISTINCT tlogmahasiswa.tSession_id) as sess_cnt'))->groupBy('tsession.kode_fakultas')->get() as $sr) {
-                        $rawK = trim((string) ($sr->kode_fakultas ?? ''));
-                        $key = ($rawK === '' || strtoupper($rawK) === 'GUEST') ? 'GUEST' : substr($rawK, 0, 2);
-                        $sessMap[$key] = ($sessMap[$key] ?? 0) + (int) $sr->sess_cnt;
-                    }
-
-                    foreach ($aggRows as $ar) {
-                        $rawK = trim((string) ($ar->kode_fakultas ?? ''));
-                        $key = ($rawK === '' || strtoupper($rawK) === 'GUEST') ? 'GUEST' : substr($rawK, 0, 2);
+                    foreach ($facRows as $fr) {
+                        $key = (string) $fr->fac_code;
                         if (!isset($facMap[$key])) {
                             $facMap[$key] = [
                                 'code'        => $key,
@@ -788,19 +845,9 @@ class PenggunaAksesController extends Controller
                                 'sessions'    => 0,
                             ];
                         }
-                        $jenis = strtolower((string) ($ar->jenis_interaksi ?? ''));
-                        $isZero = ($jenis === 'zero_result') || ($jenis === '' && (int) ($ar->hasil ?? 1) === 0);
-                        if ($isZero) {
-                            $facMap[$key]['unanswered'] += (int) $ar->total;
-                        } else {
-                            $facMap[$key]['answered'] += (int) $ar->total;
-                        }
-                    }
-
-                    foreach ($sessMap as $k => $sc) {
-                        if (isset($facMap[$k])) {
-                            $facMap[$k]['sessions'] = $sc;
-                        }
+                        $facMap[$key]['answered']   += (int) $fr->answered_cnt;
+                        $facMap[$key]['unanswered'] += (int) $fr->unanswered_cnt;
+                        $facMap[$key]['sessions']   += (int) $fr->sess_cnt;
                     }
                 }
 
@@ -993,8 +1040,8 @@ class PenggunaAksesController extends Controller
                 $emptyDesc = 'Metrik unit paling ramai ditanyakan akan terisi otomatis saat mahasiswa membuka jawaban FAQ.';
             } elseif ($metric === 'unit_faq') {
                 $dirs = $preloadedDirs ?? Direktorat::orderByDesc('is_pusat')->orderBy('nama')->get();
-                $faqs = $preloadedFaqs ?? Faq::with(['direktorat', 'versions'])->get();
                 $pusatId = (int) ($dirs->firstWhere('is_pusat', true)?->id ?? 1);
+                $dirNamesById = $dirs->pluck('nama', 'id');
 
                 $unitMap = [];
                 foreach ($dirs as $d) {
@@ -1011,20 +1058,27 @@ class PenggunaAksesController extends Controller
                     ];
                 }
 
-                foreach ($faqs as $f) {
-                    $lv = $f->latest_version;
-                    if ($from && $to) {
-                        $ts = $lv?->updated_at ?? $f->updated_at ?? $f->created_at;
-                        if (!$ts || !$ts->timezone('Asia/Jakarta')->between($from, $to)) {
-                            continue;
-                        }
-                    }
+                // Agregasi status FAQ per unit langsung di SQL memakai idx_tfaqsversion_latest_status
+                $uFaqQ = DB::table('tfaqs as f')
+                    ->leftJoin('tfaqsversion as fv', function ($j) {
+                        $j->on('fv.tFaqs_id', '=', 'f.id')->where('fv.is_latest', 1);
+                    });
+                if ($from && $to) {
+                    $uFaqQ->whereBetween(DB::raw('COALESCE(fv.updated_at, f.updated_at, f.created_at)'), [$from->toDateTimeString(), $to->toDateTimeString()]);
+                }
+                $uFaqRows = $uFaqQ
+                    ->selectRaw('COALESCE(f.tDirektorat_id, ?) as dir_id', [$pusatId])
+                    ->selectRaw("LOWER(COALESCE(fv.status, 'draf')) as status_norm")
+                    ->selectRaw('COUNT(*) as cnt')
+                    ->groupBy('dir_id', 'status_norm')
+                    ->get();
 
-                    $did = (int) ($f->tDirektorat_id ?: $pusatId);
+                foreach ($uFaqRows as $row) {
+                    $did = (int) ($row->dir_id ?: $pusatId);
                     if (!isset($unitMap[$did])) {
                         $unitMap[$did] = [
                             'id'      => $did,
-                            'nama'    => $f->unit_name,
+                            'nama'    => $dirNamesById[$did] ?? 'Direktorat Akademik',
                             'terbit'  => 0,
                             'antrean' => 0,
                             'revisi'  => 0,
@@ -1032,14 +1086,15 @@ class PenggunaAksesController extends Controller
                         ];
                     }
 
-                    $st = strtolower((string) ($lv?->status ?? 'draf'));
-                    $unitMap[$did]['total']++;
+                    $st  = (string) $row->status_norm;
+                    $cnt = (int) $row->cnt;
+                    $unitMap[$did]['total'] += $cnt;
                     if ($st === 'terbit') {
-                        $unitMap[$did]['terbit']++;
+                        $unitMap[$did]['terbit'] += $cnt;
                     } elseif ($st === 'diterima' || FaqVersion::isWaitingValidation($st)) {
-                        $unitMap[$did]['antrean']++;
+                        $unitMap[$did]['antrean'] += $cnt;
                     } else {
-                        $unitMap[$did]['revisi']++;
+                        $unitMap[$did]['revisi'] += $cnt;
                     }
                 }
 
@@ -1269,6 +1324,99 @@ class PenggunaAksesController extends Controller
     }
 
     /**
+     * Halaman khusus Log Aktivitas Sistem (terpusat & terindeks untuk seluruh modul utama).
+     */
+    public function logAktivitas(Request $request)
+    {
+        $nowJkt = Carbon::now('Asia/Jakarta');
+        $modul  = (string) $request->input('modul', 'all');
+        $actor  = (string) $request->input('actor_id', 'all');
+        $period = (string) $request->input('period', '30d');
+        $search = trim((string) $request->input('search', ''));
+        $startDate = $request->input('start_date');
+        $endDate   = $request->input('end_date');
+
+        $modulCounts = ['all' => 0, 'faq' => 0, 'pengguna' => 0, 'unit' => 0, 'sistem' => 0];
+        $actorOptions = collect();
+        $logs = new LengthAwarePaginator([], 0, 15);
+
+        try {
+            if (Schema::hasTable('tactivity_logs')) {
+                $groupedMod = DB::table('tactivity_logs')
+                    ->selectRaw('modul, COUNT(*) as total')
+                    ->groupBy('modul')
+                    ->pluck('total', 'modul');
+
+                foreach (['faq', 'pengguna', 'unit', 'sistem'] as $mKey) {
+                    $modulCounts[$mKey] = (int) ($groupedMod[$mKey] ?? 0);
+                    $modulCounts['all'] += $modulCounts[$mKey];
+                }
+
+                $actorOptions = ActivityLog::query()
+                    ->select('id_actor', 'actor_nama')
+                    ->whereNotNull('id_actor')
+                    ->distinct()
+                    ->orderBy('actor_nama')
+                    ->get();
+
+                $query = ActivityLog::query()->orderByDesc('created_at')->orderByDesc('id');
+
+                if (in_array($modul, ['faq', 'pengguna', 'unit', 'sistem'], true)) {
+                    $query->where('modul', $modul);
+                }
+
+                if ($actor !== 'all' && ctype_digit($actor)) {
+                    $query->where('id_actor', (int) $actor);
+                }
+
+                if ($period === '7d') {
+                    $query->where('created_at', '>=', $nowJkt->copy()->subDays(6)->startOfDay());
+                } elseif ($period === '30d') {
+                    $query->where('created_at', '>=', $nowJkt->copy()->subDays(29)->startOfDay());
+                } elseif ($period === 'custom' && $startDate && $endDate) {
+                    try {
+                        $from = Carbon::createFromFormat('Y-m-d', (string) $startDate, 'Asia/Jakarta')->startOfDay();
+                        $to   = Carbon::createFromFormat('Y-m-d', (string) $endDate, 'Asia/Jakarta')->endOfDay();
+                        if ($from->gt($to)) {
+                            [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
+                        }
+                        $query->whereBetween('created_at', [$from, $to]);
+                    } catch (Throwable $e) {
+                        // Abaikan rentang custom tidak valid
+                    }
+                }
+
+                if ($search !== '') {
+                    $query->where(function ($q) use ($search) {
+                        $like = '%' . $search . '%';
+                        $q->where('aktivitas', 'like', $like)
+                          ->orWhere('detail', 'like', $like)
+                          ->orWhere('target_id', 'like', $like)
+                          ->orWhere('actor_nama', 'like', $like)
+                          ->orWhere('status_label', 'like', $like);
+                    });
+                }
+
+                $logs = $query->paginate(15)->withQueryString();
+            }
+        } catch (Throwable $e) {
+            Log::warning('Gagal memuat halaman Log Aktivitas: ' . $e->getMessage());
+        }
+
+        return view('superadmin.log-aktivitas', compact(
+            'logs',
+            'modulCounts',
+            'actorOptions',
+            'modul',
+            'actor',
+            'period',
+            'search',
+            'startDate',
+            'endDate'
+        ));
+    }
+
+    /**
      * Halaman Pengaturan Sistem Utama (Waktu Idle Auto-Logout & Rentang Hari Log Rekomendasi FAQ).
      */
     public function pengaturanSistem()
@@ -1321,19 +1469,47 @@ class PenggunaAksesController extends Controller
         $redirectRoute = $scope === 'poin' ? 'superadmin.pengaturanPoin' : 'superadmin.pengaturanSistem';
 
         try {
+            $oldValues = Setting::allIntValues();
             Setting::ensureDefaults();
+            $changedItems = [];
+
             foreach (Setting::DEFAULTS as $key => $meta) {
                 if (array_key_exists($key, $validated)) {
+                    $newVal = (int) $validated[$key];
+                    $oldVal = (int) ($oldValues[$key] ?? $meta['value']);
+                    if ($newVal !== $oldVal) {
+                        $changedItems[] = ($meta['label'] ?? $key) . ": {$oldVal} → {$newVal}";
+                    }
                     Setting::updateOrCreate(
                         ['key' => $key],
                         [
-                            'value'      => (string) ((int) $validated[$key]),
+                            'value'      => (string) $newVal,
                             'keterangan' => $meta['keterangan'],
                         ]
                     );
                 }
             }
             Setting::clearCache();
+
+            $scopeLabel = match ($scope) {
+                'poin' => 'Bobot Algoritma Rekomendasi',
+                'main' => 'Durasi Idle & Rentang Log',
+                default => 'Seluruh Pengaturan Sistem',
+            };
+            $detailStr = !empty($changedItems)
+                ? "{$scopeLabel}: " . implode('; ', $changedItems)
+                : "{$scopeLabel} disimpan tanpa perubahan nilai.";
+
+            ActivityLog::record(
+                'sistem',
+                'simpan',
+                $scope === 'poin' ? 'Mengubah Bobot Rekomendasi FAQ' : 'Mengubah Pengaturan Sistem',
+                $detailStr,
+                'setting',
+                $scope,
+                'Diperbarui',
+                'selesai'
+            );
 
             $msg = $scope === 'poin'
                 ? 'Pengaturan poin & bobot algoritma rekomendasi berhasil disimpan.'
@@ -1374,6 +1550,22 @@ class PenggunaAksesController extends Controller
                 }
             }
             Setting::clearCache();
+
+            $scopeLabel = match ($scope) {
+                'poin' => 'Bobot Algoritma Rekomendasi',
+                'main' => 'Durasi Idle & Rentang Log',
+                default => 'Seluruh Pengaturan Sistem',
+            };
+            ActivityLog::record(
+                'sistem',
+                'reset',
+                'Mereset Pengaturan Sistem',
+                "{$scopeLabel} dikembalikan ke nilai bawaan (default).",
+                'setting',
+                $scope,
+                'Reset Default',
+                'revisi'
+            );
 
             return redirect()->route($redirectRoute)
                 ->with('success', 'Pengaturan berhasil dikembalikan ke nilai bawaan (default).');
@@ -1455,6 +1647,17 @@ class PenggunaAksesController extends Controller
                 'is_active' => $request->has('is_active') ? (bool) $request->input('is_active') : true,
             ]);
 
+            ActivityLog::record(
+                'unit',
+                'buat',
+                'Menambahkan Unit / Fakultas',
+                "Unit baru: {$dir->nama}",
+                'direktorat',
+                (string) $dir->id,
+                $dir->is_active ? 'Aktif' : 'Nonaktif',
+                $dir->is_active ? 'terbit' : 'neutral'
+            );
+
             return redirect()->back()
                 ->with('success', "Unit \"{$dir->nama}\" berhasil ditambahkan dan ruang kerja unit langsung siap digunakan.");
         } catch (Throwable $e) {
@@ -1484,10 +1687,33 @@ class PenggunaAksesController extends Controller
                     ->with('error', 'Proteksi Sistem: Direktorat Akademik (Pusat) tidak dapat dinonaktifkan.');
             }
 
+            $oldNama   = (string) $dir->nama;
+            $oldActive = (bool) $dir->is_active;
+            $newNama   = trim($validated['nama']);
+            $finalActive = $dir->is_pusat ? true : $newActive;
+
             $dir->update([
-                'nama'      => trim($validated['nama']),
-                'is_active' => $dir->is_pusat ? true : $newActive,
+                'nama'      => $newNama,
+                'is_active' => $finalActive,
             ]);
+
+            $changes = [];
+            if ($oldNama !== $newNama) {
+                $changes[] = "Nama: {$oldNama} → {$newNama}";
+            }
+            if ($oldActive !== $finalActive) {
+                $changes[] = 'Status: ' . ($finalActive ? 'Aktif' : 'Nonaktif');
+            }
+            ActivityLog::record(
+                'unit',
+                'ubah',
+                'Memperbarui Unit / Fakultas',
+                !empty($changes) ? implode(' · ', $changes) : "Unit {$dir->nama} diperbarui.",
+                'direktorat',
+                (string) $dir->id,
+                $dir->is_active ? 'Aktif' : 'Nonaktif',
+                'selesai'
+            );
 
             return redirect()->back()
                 ->with('success', "Data unit \"{$dir->nama}\" berhasil diperbarui.");
@@ -1511,6 +1737,17 @@ class PenggunaAksesController extends Controller
 
             $dir->update(['is_active' => !$dir->is_active]);
             $label = $dir->is_active ? 'diaktifkan' : 'dinonaktifkan';
+
+            ActivityLog::record(
+                'unit',
+                $dir->is_active ? 'aktifkan' : 'nonaktifkan',
+                $dir->is_active ? 'Mengaktifkan Unit / Fakultas' : 'Menonaktifkan Unit / Fakultas',
+                "Unit \"{$dir->nama}\" {$label}.",
+                'direktorat',
+                (string) $dir->id,
+                $dir->is_active ? 'Aktif' : 'Nonaktif',
+                $dir->is_active ? 'terbit' : 'revisi'
+            );
 
             return redirect()->back()
                 ->with('success', "Unit \"{$dir->nama}\" berhasil {$label}.");
@@ -1700,7 +1937,7 @@ class PenggunaAksesController extends Controller
                     : Direktorat::pusatId();
             }
 
-            User::create([
+            $createdUser = User::create([
                 'superId'            => $caller->id,
                 'nama'               => trim($request->nama),
                 'email'              => strtolower(trim($request->email)),
@@ -1711,6 +1948,17 @@ class PenggunaAksesController extends Controller
                 'tDirektorat_id'     => $finalDirId,
                 'is_active'          => $request->has('is_active') ? (bool) $request->is_active : true,
             ]);
+            $createdUser->load(['role', 'direktorat']);
+            ActivityLog::record(
+                'pengguna',
+                'buat',
+                'Membuat Akun Pengguna',
+                "{$createdUser->nama} ({$createdUser->email}) · Peran: " . ($createdUser->getRoleName() ?: '-') . ' · Unit: ' . $createdUser->getUnitName(),
+                'user',
+                (string) $createdUser->id,
+                $createdUser->is_active ? 'Aktif' : 'Nonaktif',
+                $createdUser->is_active ? 'terbit' : 'neutral'
+            );
 
             return redirect()->back()->with('success', 'Pengguna baru berhasil ditambahkan.');
         } catch (Throwable $e) {
@@ -1794,7 +2042,44 @@ class PenggunaAksesController extends Controller
                 $data['password_encrypted'] = \Illuminate\Support\Facades\Crypt::encryptString($request->password);
             }
 
+            $user->loadMissing(['role', 'direktorat']);
+            $oldRoleName = $user->getRoleName() ?: '-';
+            $oldUnitName = $user->getUnitName();
+            $oldActive   = (bool) $user->is_active;
+            $oldNama     = (string) $user->nama;
+
             $user->update($data);
+            $user->load(['role', 'direktorat']);
+
+            $changes = [];
+            if ($oldNama !== $user->nama) {
+                $changes[] = "Nama: {$oldNama} → {$user->nama}";
+            }
+            $newRoleName = $user->getRoleName() ?: '-';
+            if ($oldRoleName !== $newRoleName) {
+                $changes[] = "Peran: {$oldRoleName} → {$newRoleName}";
+            }
+            $newUnitName = $user->getUnitName();
+            if ($oldUnitName !== $newUnitName) {
+                $changes[] = "Unit: {$oldUnitName} → {$newUnitName}";
+            }
+            if ($oldActive !== (bool) $user->is_active) {
+                $changes[] = 'Status: ' . ($user->is_active ? 'Aktif' : 'Nonaktif');
+            }
+            if ($request->filled('password')) {
+                $changes[] = 'Kata sandi diperbarui';
+            }
+
+            ActivityLog::record(
+                'pengguna',
+                'ubah',
+                'Memperbarui Akun Pengguna',
+                $user->nama . ' (' . $user->email . ')' . (!empty($changes) ? ' — ' . implode(' · ', $changes) : ''),
+                'user',
+                (string) $user->id,
+                $user->is_active ? 'Aktif' : 'Nonaktif',
+                'selesai'
+            );
 
             return redirect()->back()->with('success', 'Keterangan pengguna "' . $user->nama . '" berhasil diperbarui.');
         } catch (Throwable $e) {
@@ -1837,12 +2122,28 @@ class PenggunaAksesController extends Controller
                 }
             }
 
+            $user->loadMissing(['role', 'direktorat']);
+            $oldRoleName = $user->getRoleName() ?: '-';
+            $oldUnitName = $user->getUnitName();
+
             $payload = ['tRoles_id' => (int) $request->tRoles_id];
             if ($request->filled('tDirektorat_id')) {
                 $payload['tDirektorat_id'] = (int) $request->tDirektorat_id;
             }
 
             $user->update($payload);
+            $user->load(['role', 'direktorat']);
+
+            ActivityLog::record(
+                'pengguna',
+                'ubah_role',
+                'Mengubah Role / Unit Pengguna',
+                "{$user->nama}: Peran {$oldRoleName} → " . ($user->getRoleName() ?: '-') . " · Unit {$oldUnitName} → " . $user->getUnitName(),
+                'user',
+                (string) $user->id,
+                $user->getRoleName() ?: 'Diperbarui',
+                'validasi'
+            );
 
             return redirect()->back()->with('success', 'Peran untuk "' . $user->nama . '" berhasil diperbarui.');
         } catch (Throwable $e) {
@@ -1881,9 +2182,22 @@ class PenggunaAksesController extends Controller
                 }
             }
 
+            $user->loadMissing(['role', 'direktorat']);
+            $revokedRole = $user->getRoleName() ?: '-';
             $user->update([
                 'is_active' => false,
             ]);
+
+            ActivityLog::record(
+                'pengguna',
+                'cabut_role',
+                'Mencabut Peran & Menonaktifkan Akun',
+                "{$user->nama} ({$user->email}) · Peran sebelumnya: {$revokedRole}",
+                'user',
+                (string) $user->id,
+                'Nonaktif',
+                'danger'
+            );
 
             return redirect()->back()->with('success', 'Hak akses untuk "' . $user->nama . '" telah dicabut dan status akun dinonaktifkan demi keamanan.');
         } catch (Throwable $e) {
@@ -1907,9 +2221,20 @@ class PenggunaAksesController extends Controller
                 return redirect()->back()->with('error', 'Proteksi Sistem: Anda tidak dapat menonaktifkan akun Anda sendiri.');
             }
 
+            $user->loadMissing(['role', 'direktorat']);
             $user->update(['is_active' => !$user->is_active]);
 
             $statusText = $user->is_active ? 'diaktifkan' : 'dinonaktifkan';
+            ActivityLog::record(
+                'pengguna',
+                $user->is_active ? 'aktifkan' : 'nonaktifkan',
+                $user->is_active ? 'Mengaktifkan Akun Pengguna' : 'Menonaktifkan Akun Pengguna',
+                "{$user->nama} ({$user->email}) · " . ($user->getRoleName() ?: '-'),
+                'user',
+                (string) $user->id,
+                $user->is_active ? 'Aktif' : 'Nonaktif',
+                $user->is_active ? 'terbit' : 'revisi'
+            );
             return redirect()->back()->with('success', 'Akun "' . $user->nama . '" berhasil ' . $statusText . '.');
         } catch (Throwable $e) {
             return redirect()->back()->with('error', 'Gagal mengubah status: ' . $e->getMessage());
@@ -1937,8 +2262,23 @@ class PenggunaAksesController extends Controller
         }
 
         try {
+            $user->loadMissing(['role', 'direktorat']);
             $nama = $user->nama;
+            $detailDel = "{$nama} ({$user->email}) · Peran: " . ($user->getRoleName() ?: '-') . ' · Unit: ' . $user->getUnitName();
+            $targetUid = (string) $user->id;
             $user->delete();
+
+            ActivityLog::record(
+                'pengguna',
+                'hapus',
+                'Menghapus Akun Pengguna',
+                $detailDel,
+                'user',
+                $targetUid,
+                'Dihapus',
+                'danger'
+            );
+
             return redirect()->back()->with('success', 'Akun "' . $nama . '" berhasil dihapus.');
         } catch (Throwable $e) {
             return redirect()->back()->with('error', 'Akun "' . $user->nama . '" tidak dapat dihapus karena masih memiliki riwayat FAQ/validasi. Silakan nonaktifkan akun sebagai gantinya.');

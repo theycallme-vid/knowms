@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\validator;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\DaftarPustaka;
 use App\Models\Direktorat;
 use App\Models\Faq;
@@ -483,6 +484,17 @@ class ValidatorFaqController extends Controller
                         $validatorId,
                         'Disetujui di tahap Unit (' . $faq->unit_name . ') dan diteruskan ke Validator Admik.'
                     );
+                    ActivityLog::record(
+                        'faq',
+                        'setujui',
+                        'Menyetujui FAQ (Tahap Unit)',
+                        "{$latest->id} — {$faq->pertanyaan} ({$faq->unit_name})",
+                        'faq',
+                        (string) $faq->id,
+                        'Diteruskan ke ADMIK',
+                        'validasi',
+                        (int) $validatorId
+                    );
                 }
 
                 return redirect()->back()
@@ -506,6 +518,17 @@ class ValidatorFaqController extends Controller
                     'setujui',
                     $validatorId,
                     'Disetujui oleh Validator Admik (Siap Terbit).'
+                );
+                ActivityLog::record(
+                    'faq',
+                    'setujui',
+                    'Menyetujui FAQ (ADMIK)',
+                    "{$latest->id} — {$faq->pertanyaan}",
+                    'faq',
+                    (string) $faq->id,
+                    'Diterima',
+                    'selesai',
+                    (int) $validatorId
                 );
             }
 
@@ -548,6 +571,17 @@ class ValidatorFaqController extends Controller
                     ]);
                     $faq->touch();
                     FaqValidasiLog::record($faq->id, $latest->id, 'unit', 'tolak', $validatorId, $finalNote);
+                    ActivityLog::record(
+                        'faq',
+                        'tolak',
+                        'Menolak / Meminta Revisi FAQ (Unit)',
+                        "{$latest->id} — {$faq->pertanyaan} · Catatan: {$finalNote}",
+                        'faq',
+                        (string) $faq->id,
+                        'Ditolak',
+                        'revisi',
+                        (int) $validatorId
+                    );
                 }
 
                 return redirect()->back()
@@ -566,6 +600,17 @@ class ValidatorFaqController extends Controller
                 ]);
                 $faq->touch();
                 FaqValidasiLog::record($faq->id, $latest->id, 'admik', 'tolak', $validatorId, $finalNote);
+                ActivityLog::record(
+                    'faq',
+                    'tolak',
+                    'Menolak / Meminta Revisi FAQ (ADMIK)',
+                    "{$latest->id} — {$faq->pertanyaan} · Catatan: {$finalNote}",
+                    'faq',
+                    (string) $faq->id,
+                    'Ditolak',
+                    'revisi',
+                    (int) $validatorId
+                );
             }
 
             return redirect()->back()
@@ -619,6 +664,17 @@ class ValidatorFaqController extends Controller
                             $validatorId,
                             'Disetujui massal oleh Validator Unit (' . $faq->unit_name . ') dan diteruskan ke Validator Admik.'
                         );
+                        ActivityLog::record(
+                            'faq',
+                            'setujui',
+                            'Menyetujui Massal FAQ (Unit)',
+                            "{$latest->id} — {$faq->pertanyaan} ({$faq->unit_name})",
+                            'faq',
+                            (string) $faq->id,
+                            'Diteruskan ke ADMIK',
+                            'validasi',
+                            (int) $validatorId
+                        );
                         $approvedCodes[] = $faq->id;
                     }
                 } else {
@@ -640,6 +696,17 @@ class ValidatorFaqController extends Controller
                             'setujui',
                             $validatorId,
                             'Disetujui massal oleh Validator Admik (Siap Terbit).'
+                        );
+                        ActivityLog::record(
+                            'faq',
+                            'setujui',
+                            'Menyetujui Massal FAQ (ADMIK)',
+                            "{$latest->id} — {$faq->pertanyaan}",
+                            'faq',
+                            (string) $faq->id,
+                            'Diterima',
+                            'selesai',
+                            (int) $validatorId
                         );
                         $approvedCodes[] = $faq->id;
                     }
@@ -736,6 +803,18 @@ class ValidatorFaqController extends Controller
                         $validatorId,
                         'Dijadwalkan terbit pada ' . $dtFormatted->translatedFormat('d M Y') . ' pukul ' . $dtFormatted->format('H.i') . ' WIB.'
                     );
+                    $faqPert = $faqs->firstWhere('id', $ver->tFaqs_id)?->pertanyaan ?? 'FAQ';
+                    ActivityLog::record(
+                        'faq',
+                        'jadwalkan',
+                        'Menjadwalkan Publikasi FAQ',
+                        "{$ver->id} — {$faqPert} · Terjadwal " . $dtFormatted->translatedFormat('d M Y, H.i') . ' WIB',
+                        'faq',
+                        (string) $ver->tFaqs_id,
+                        'Terjadwal',
+                        'validasi',
+                        (int) $validatorId
+                    );
                 }
 
                 return redirect()->route('validator.validasiFAQ')
@@ -757,6 +836,18 @@ class ValidatorFaqController extends Controller
                     'terbit',
                     $validatorId,
                     'Diterbitkan ke Portal Mahasiswa.'
+                );
+                $faqPert = $faqs->firstWhere('id', $ver->tFaqs_id)?->pertanyaan ?? 'FAQ';
+                ActivityLog::record(
+                    'faq',
+                    'terbit',
+                    'Menerbitkan FAQ',
+                    "{$ver->id} — {$faqPert}",
+                    'faq',
+                    (string) $ver->tFaqs_id,
+                    'Terbit',
+                    'terbit',
+                    (int) $validatorId
                 );
             }
 
@@ -912,6 +1003,42 @@ class ValidatorFaqController extends Controller
                 }
 
                 FaqValidasiLog::record($faq->id, $latest->id, $logTahap, $logAksi, $validatorId, $logNote);
+
+                $actTone = match ($request->status) {
+                    'Terbit'   => 'terbit',
+                    'Diterima' => 'selesai',
+                    default    => 'revisi',
+                };
+                if ($isAdminOverride) {
+                    ActivityLog::record(
+                        'faq',
+                        'override',
+                        'Override Status FAQ (Manager ADMIK)',
+                        "{$latest->id} — {$faq->pertanyaan} ({$prevStatus} → {$request->status})" . ($logNote ? " · {$logNote}" : ''),
+                        'faq',
+                        (string) $faq->id,
+                        "Override · {$request->status}",
+                        $actTone,
+                        (int) $validatorId
+                    );
+                } else {
+                    $actTitle = match ($request->status) {
+                        'Terbit'   => 'Menerbitkan FAQ',
+                        'Diterima' => 'Menyetujui FAQ (ADMIK)',
+                        default    => 'Menolak / Meminta Revisi FAQ',
+                    };
+                    ActivityLog::record(
+                        'faq',
+                        $logAksi,
+                        $actTitle,
+                        "{$latest->id} — {$faq->pertanyaan} ({$prevStatus} → {$request->status})" . ($logNote ? " · {$logNote}" : ''),
+                        'faq',
+                        (string) $faq->id,
+                        $request->status,
+                        $actTone,
+                        (int) $validatorId
+                    );
+                }
             }
 
             $successMsg = ($isAdminOverride && $request->status === 'Terbit' && $prevStatus === 'Terbit')
@@ -935,12 +1062,24 @@ class ValidatorFaqController extends Controller
 
             $faq = Faq::findOrFail($id);
             $this->assertUnitOwnership($faq, $request);
+            $deletedPertanyaan = (string) $faq->pertanyaan;
 
             $faq->tags()->detach();
             $faq->versions()->delete();
             $faq->delete();
 
             DB::commit();
+
+            ActivityLog::record(
+                'faq',
+                'hapus',
+                'Menghapus FAQ',
+                "{$id} — {$deletedPertanyaan}",
+                'faq',
+                (string) $id,
+                'Dihapus',
+                'danger'
+            );
 
             return redirect()->back()
                 ->with('success', "FAQ {$id} beserta riwayat versinya berhasil dihapus.");
@@ -1169,6 +1308,18 @@ class ValidatorFaqController extends Controller
 
             DB::commit();
 
+            ActivityLog::record(
+                'faq',
+                'ajukan',
+                $isUnitVal ? 'Membuat & Meneruskan FAQ Unit' : 'Membuat FAQ (Siap Terbit)',
+                "{$versionId} — {$request->pertanyaan}",
+                'faq',
+                (string) $faqId,
+                $targetStatus,
+                $isUnitVal ? 'validasi' : 'selesai',
+                (int) $validatorId
+            );
+
             if ($isUnitVal) {
                 return redirect()->route('validator.unit.daftarFAQ')
                     ->with('success', "FAQ {$faqId} ({$versionId}) berhasil disimpan dan langsung diteruskan ke Validator Admik!");
@@ -1297,6 +1448,18 @@ class ValidatorFaqController extends Controller
             $faq->tags()->sync(array_unique($tagIds));
 
             DB::commit();
+
+            ActivityLog::record(
+                'faq',
+                'ajukan',
+                $isUnitVal ? 'Memperbarui & Meneruskan FAQ Unit' : 'Memperbarui FAQ (Siap Terbit)',
+                "{$savedVersionId} — {$request->pertanyaan}",
+                'faq',
+                (string) $faq->id,
+                $targetStatus,
+                $isUnitVal ? 'validasi' : 'selesai',
+                (int) $validatorId
+            );
 
             if ($isUnitVal) {
                 return redirect()->route('validator.unit.daftarFAQ')
@@ -1621,6 +1784,17 @@ class ValidatorFaqController extends Controller
                         $isUnitVal
                             ? 'Diunggah oleh Validator Unit dan diteruskan ke Validator Admik.'
                             : 'Diunggah langsung oleh Validator Admik (Siap Terbit).'
+                    );
+                    ActivityLog::record(
+                        'faq',
+                        'ajukan',
+                        $isUnitVal ? 'Mengunggah FAQ Unit' : 'Mengunggah FAQ (Siap Terbit)',
+                        "{$versionId} — {$pertanyaanText}",
+                        'faq',
+                        (string) $faqId,
+                        $targetStatus,
+                        $isUnitVal ? 'validasi' : 'selesai',
+                        (int) $validatorId
                     );
 
                     if (!empty($item['tags']) && is_array($item['tags'])) {
@@ -2026,6 +2200,18 @@ class ValidatorFaqController extends Controller
         ]);
 
         \App\Models\Setting::setAllowedCallUnitIds($request->input('unit_ids', []));
+
+        $unitNames = Direktorat::whereIn('id', $request->input('unit_ids', []))->pluck('nama')->implode(', ');
+        ActivityLog::record(
+            'sistem',
+            'simpan',
+            'Mengubah Unit Penerima Alert Call',
+            'Unit penerima panggilan: ' . ($unitNames ?: '-'),
+            'setting',
+            'alert_call_unit_ids',
+            'Diperbarui',
+            'selesai'
+        );
 
         return redirect()->route('validator.pengaturanAlertCall')
             ->with('success', 'Pengaturan unit penerima alert call berhasil disimpan ke tabel pengaturan sistem (tsettings).');

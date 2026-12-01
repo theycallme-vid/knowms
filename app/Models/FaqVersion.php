@@ -312,6 +312,19 @@ class FaqVersion extends Model
                         $ver->id_validator ? (int) $ver->id_validator : null,
                         'Diterbitkan otomatis sesuai jadwal publikasi.'
                     );
+                    ActivityLog::record(
+                        'faq',
+                        'terbit',
+                        'Menerbitkan FAQ Terjadwal',
+                        "{$ver->id} diterbitkan otomatis sesuai jadwal publikasi.",
+                        'faq',
+                        (string) $ver->tFaqs_id,
+                        'Terbit',
+                        'terbit',
+                        $ver->id_validator ? (int) $ver->id_validator : null,
+                        $ver->id_validator ? null : 'Sistem Penjadwalan',
+                        $ver->id_validator ? null : 'Sistem'
+                    );
 
                     $activatedCount++;
                 }

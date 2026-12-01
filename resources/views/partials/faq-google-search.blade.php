@@ -111,18 +111,16 @@
         pointer-events: none;
     }
 
-    /* Maroon / Red Tinted Liquid Glass (Clean Flat Translucent + 1px Specular Rim) */
+    /* Maroon / Red Solid Accent (Tanpa efek pudar transparan) */
     .btn-maroon,
     .cat-pill.active,
     .faq-page-btn.active {
         position: relative;
-        background: rgba(133, 23, 44, 0.82) !important;
-        backdrop-filter: blur(20px) saturate(180%);
-        -webkit-backdrop-filter: blur(20px) saturate(180%);
+        background: var(--brand-maroon) !important;
         border: 0 !important;
         color: #FFFFFF !important;
         box-shadow:
-            inset 0 0.75px 0 rgba(255, 255, 255, 0.34),
+            inset 0 0.75px 0 rgba(255, 255, 255, 0.25),
             0 10px 24px -8px rgba(133, 23, 44, 0.38),
             0 2px 6px -1px rgba(133, 23, 44, 0.18) !important;
     }
@@ -132,19 +130,19 @@
     .faq-page-btn.active::after {
         background: linear-gradient(
             135deg,
-            rgba(255, 255, 255, 0.52) 0%,
-            rgba(255, 255, 255, 0.12) 38%,
-            rgba(255, 255, 255, 0.04) 64%,
-            rgba(255, 214, 222, 0.36) 100%
+            rgba(255, 255, 255, 0.35) 0%,
+            rgba(255, 255, 255, 0.08) 38%,
+            rgba(255, 255, 255, 0.02) 64%,
+            rgba(255, 214, 222, 0.22) 100%
         );
     }
 
     .btn-maroon:hover,
     .cat-pill.active:hover {
-        background: rgba(148, 26, 50, 0.88) !important;
+        background: var(--brand-maroon-hover) !important;
         transform: translateY(-1px);
         box-shadow:
-            inset 0 0.75px 0 rgba(255, 255, 255, 0.42),
+            inset 0 0.75px 0 rgba(255, 255, 255, 0.32),
             0 12px 28px -8px rgba(133, 23, 44, 0.44),
             0 2px 8px -1px rgba(133, 23, 44, 0.22) !important;
     }

@@ -43,6 +43,10 @@
                 <i class="bi bi-sliders"></i>
                 <span>Pengaturan Sistem</span>
             </a>
+            <a href="{{ route('superadmin.logAktivitas') }}" class="nav-link-custom {{ $activeKey === 'log-aktivitas' ? 'active' : '' }}">
+                <i class="bi bi-clock-history"></i>
+                <span>Log Aktivitas</span>
+            </a>
         </nav>
     </div>
 

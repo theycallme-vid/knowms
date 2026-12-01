@@ -449,6 +449,16 @@ body {
     color: #B45309;
 }
 
+.badge-status-danger {
+    background-color: #FEE2E2;
+    color: #B91C1C;
+}
+
+.badge-status-neutral {
+    background-color: #F1F5F9;
+    color: #475569;
+}
+
 /* Role Badges (Pengguna & Akses) */
 .badge-role {
     font-size: 0.75rem;
@@ -1495,5 +1505,45 @@ body {
     }
     .health-donut-box {
         margin: 0 auto;
+    }
+}
+
+/* Cetak / Save PDF Laporan Dashboard Super Admin */
+@media print {
+    @page {
+        size: A4 landscape;
+        margin: 12mm;
+    }
+
+    body {
+        background-color: #FFFFFF !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .sidebar,
+    #sidebarBackdrop,
+    .top-navbar,
+    .no-print,
+    .explorer-toolbar,
+    .explorer-date-bar,
+    .explorer-view-switch {
+        display: none !important;
+    }
+
+    main {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .content-area {
+        padding: 0 !important;
+    }
+
+    .card-custom {
+        box-shadow: none !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        border: 1px solid #CBD5E1 !important;
     }
 }

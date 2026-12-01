@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\dataentry;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\DaftarPustaka;
 use App\Models\Direktorat;
 use App\Models\Faq;
@@ -340,6 +341,16 @@ class FaqController extends Controller
                         ? 'FAQ telah diperbaiki dan diajukan ulang oleh Data Entry.'
                         : 'FAQ diajukan oleh Data Entry.'
                 );
+                ActivityLog::record(
+                    'faq',
+                    $wasRejected ? 'revisi' : 'ajukan',
+                    $wasRejected ? 'Mengajukan Ulang Revisi FAQ' : 'Mengajukan FAQ',
+                    "{$latest->id} — {$faq->pertanyaan}",
+                    'faq',
+                    (string) $faq->id,
+                    $targetStatus,
+                    'validasi'
+                );
             }
 
             DB::commit();
@@ -429,6 +440,16 @@ class FaqController extends Controller
                         $wasRejected
                             ? 'FAQ diperbaiki dan diajukan ulang secara massal oleh Data Entry.'
                             : 'FAQ diajukan secara massal oleh Data Entry.'
+                    );
+                    ActivityLog::record(
+                        'faq',
+                        $wasRejected ? 'revisi' : 'ajukan',
+                        $wasRejected ? 'Mengajukan Ulang Revisi FAQ (Massal)' : 'Mengajukan FAQ (Massal)',
+                        "{$latest->id} — {$faq->pertanyaan}",
+                        'faq',
+                        (string) $faq->id,
+                        $targetStatus,
+                        'validasi'
                     );
                     $count++;
                 }
@@ -848,6 +869,17 @@ class FaqController extends Controller
                             $userId,
                             'FAQ diunggah dari pratinjau berkas dan diajukan oleh Data Entry.'
                         );
+                        ActivityLog::record(
+                            'faq',
+                            'ajukan',
+                            'Mengunggah & Mengajukan FAQ',
+                            "{$versionId} — {$pertanyaanText}",
+                            'faq',
+                            (string) $faqId,
+                            $status,
+                            'validasi',
+                            (int) $userId
+                        );
                     }
 
                     if (!empty($item['tags']) && is_array($item['tags'])) {
@@ -1062,6 +1094,17 @@ class FaqController extends Controller
                     'ajukan',
                     $userId,
                     'FAQ diajukan oleh Data Entry.'
+                );
+                ActivityLog::record(
+                    'faq',
+                    'ajukan',
+                    'Mengajukan FAQ',
+                    "{$versionId} — {$request->pertanyaan}",
+                    'faq',
+                    (string) $faqId,
+                    $status,
+                    'validasi',
+                    (int) $userId
                 );
             }
 
@@ -1357,6 +1400,16 @@ class FaqController extends Controller
                         ? 'FAQ telah diperbaiki dan diajukan ulang oleh Data Entry.'
                         : 'FAQ diajukan oleh Data Entry.'
                 );
+                ActivityLog::record(
+                    'faq',
+                    $wasRejected ? 'revisi' : 'ajukan',
+                    $wasRejected ? 'Mengajukan Ulang Revisi FAQ' : 'Mengajukan FAQ',
+                    "{$savedVersionId} — {$request->pertanyaan}",
+                    'faq',
+                    (string) $faq->id,
+                    $targetStatus,
+                    'validasi'
+                );
             }
 
             FaqVersion::where('tFaqs_id', $faq->id)
@@ -1414,11 +1467,23 @@ class FaqController extends Controller
                     ->with('error', "FAQ {$id} telah diterima/terbit dan tidak dapat dihapus oleh Data Entry.");
             }
 
+            $deletedPertanyaan = (string) $faq->pertanyaan;
             $faq->tags()->detach();
             $faq->versions()->delete();
             $faq->delete();
 
             DB::commit();
+
+            ActivityLog::record(
+                'faq',
+                'hapus',
+                'Menghapus FAQ',
+                "{$id} — {$deletedPertanyaan}",
+                'faq',
+                (string) $id,
+                'Dihapus',
+                'danger'
+            );
 
             return redirect()->route($redirectRoute)
                 ->with('success', "FAQ {$id} berhasil dihapus.");
