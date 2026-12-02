@@ -1124,7 +1124,9 @@
         const periodEl = document.getElementById('explorerPeriodSelect');
 
         metricEl?.addEventListener('change', function () {
-            explorerViewMode = this.value === 'tren' ? 'chart' : 'list';
+            if (this.value === 'tren') {
+                explorerViewMode = 'chart';
+            }
             fetchExplorerData();
         });
 

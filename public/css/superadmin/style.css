@@ -236,10 +236,18 @@ body {
 
 /* Top Header Navbar */
 .top-navbar {
+    position: sticky;
+    top: 0;
+    z-index: 1030;
     padding: 1.25rem 2rem 0.75rem;
     background-color: var(--app-bg);
     border-bottom: 1px solid var(--card-border);
     min-height: 68px;
+}
+
+.top-navbar .top-breadcrumb,
+.top-navbar .d-flex.align-items-center.text-muted.fs-13 {
+    display: none !important;
 }
 
 .top-breadcrumb {
