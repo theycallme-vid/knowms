@@ -468,20 +468,11 @@
                                         @endif
                                     </td>
 
-                                    <!-- Aksi (Lihat Detail & Override Manager ADMIK) -->
+                                    <!-- Aksi (Lihat Detail; Override tersedia di dalam modal Lihat Detail) -->
                                     <td class="text-end pe-4">
                                         <div class="d-inline-flex gap-2 align-items-center justify-content-end">
                                             <button type="button" class="btn-action btn-action-view" onclick="viewSuperAdminFaqDetail('{{ $faq->id }}')">
                                                 <i class="bi bi-eye"></i> Lihat
-                                            </button>
-                                            <button type="button"
-                                                    class="btn-action btn-action-edit"
-                                                    data-faq-id="{{ $faq->id }}"
-                                                    data-faq-question="{{ $faq->pertanyaan }}"
-                                                    data-faq-status="{{ $status }}"
-                                                    onclick="openSuperAdminOverrideFromBtn(this)"
-                                                    title="Tindakan Override Manager ADMIK">
-                                                <i class="bi bi-shield-check"></i> Override
                                             </button>
                                         </div>
                                     </td>
@@ -850,15 +841,6 @@
             }
         })
         .catch(err => console.error(err));
-    }
-
-    function openSuperAdminOverrideFromBtn(btn) {
-        if (!btn) return;
-        openSuperAdminOverrideModal(
-            btn.getAttribute('data-faq-id') || '',
-            btn.getAttribute('data-faq-question') || '-',
-            btn.getAttribute('data-faq-status') || 'Draf'
-        );
     }
 
     function openSuperAdminOverrideModal(faqId, pertanyaan, currentStatus) {
