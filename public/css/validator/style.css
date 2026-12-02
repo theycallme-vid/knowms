@@ -224,6 +224,85 @@ body {
     display: none !important;
 }
 
+.kms-header-context {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.kms-header-mini-logo {
+    height: 30px;
+    width: auto;
+    object-fit: contain;
+    display: none;
+}
+
+.kms-header-logo-sep {
+    width: 1px;
+    height: 20px;
+    background-color: #E2E8F0;
+    display: none;
+}
+
+.kms-header-page-title {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--text-heading, #171A1F);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+}
+
+.kms-header-unit-pill {
+    display: inline-flex;
+    align-items: center;
+    background-color: var(--brand-maroon-soft, #FCEEEF);
+    color: var(--brand-maroon, #85172C);
+    border: 1px solid #F3C5CE;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    white-space: nowrap;
+}
+
+body.sidebar-collapsed .kms-header-mini-logo,
+body.sidebar-collapsed .kms-header-logo-sep {
+    display: inline-block;
+}
+
+@media (max-width: 991.98px) {
+    .kms-header-mini-logo,
+    .kms-header-logo-sep {
+        display: inline-block;
+    }
+}
+
+.kms-header-clock {
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--text-muted, #64748B);
+    background-color: #FFFFFF;
+    border: 1px solid var(--card-border, #EAEAE4);
+    border-radius: 9999px;
+    padding: 0.32rem 0.8rem;
+    white-space: nowrap;
+}
+
+.kms-header-clock i {
+    color: var(--brand-maroon, #85172C);
+    font-size: 0.82rem;
+}
+
+.kms-header-divider {
+    width: 1px;
+    height: 22px;
+    background-color: #E2E8F0;
+    margin: 0 0.25rem;
+}
+
 .top-breadcrumb {
     font-size: 0.8125rem;
     color: var(--text-muted);

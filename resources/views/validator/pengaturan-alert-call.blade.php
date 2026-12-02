@@ -74,35 +74,65 @@
     <div class="d-lg-none position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-25 d-none" id="sidebarBackdrop" onclick="toggleSidebar()"></div>
 
     <!-- Main Content -->
-    <div class="main-content flex-grow-1">
-        <!-- Topbar Header -->
-        <header class="topbar">
+    @php
+        $tbUser = auth()->user();
+        if ($tbUser) {
+            $tbUser->loadMissing(['role', 'direktorat']);
+        }
+        $tbRole     = $tbUser?->getRoleName() ?: 'Validator';
+        $tbUnitName = $tbUser?->getUnitName() ?: 'Direktorat Akademik';
+        $tbName     = $tbUser?->nama ?? 'Validator KMS';
+        $tbEmail    = $tbUser?->email ?? '';
+        $tbInitials = collect(preg_split('/\s+/', trim($tbName)))
+            ->filter()
+            ->take(2)
+            ->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))
+            ->implode('') ?: 'VK';
+    @endphp
+    <main class="flex-grow-1 min-vw-0">
+        <!-- Top Navbar -->
+        <header class="top-navbar d-flex flex-wrap align-items-center justify-content-between gap-3">
             <div class="d-flex align-items-center gap-3">
-                <button class="btn btn-sm btn-light d-lg-none" onclick="toggleSidebar()" aria-label="Toggle Sidebar">
+                <button class="btn btn-sm btn-outline-secondary d-lg-none rounded-3" onclick="toggleSidebar()" aria-label="Toggle Navigation">
                     <i class="bi bi-list fs-5"></i>
                 </button>
-                <div class="page-title">
-                    <h1 class="h4 fw-bold mb-0 text-dark">Setting Alert Call Layanan Akademik</h1>
-                    <span class="text-muted fs-12">Atur unit / direktorat yang berhak menerima notifikasi panggilan suara langsung dari mahasiswa</span>
-                </div>
             </div>
 
-            <!-- Profile Info -->
-            <div class="d-flex align-items-center gap-3">
-                <div class="user-profile d-flex align-items-center gap-2">
-                    <div class="avatar-circle">
-                        {{ strtoupper(substr(auth()->user()->nama ?? 'V', 0, 1)) }}
-                    </div>
-                    <div class="d-none d-md-block text-start">
-                        <div class="user-name">{{ auth()->user()->nama ?? 'Validator KMS' }}</div>
-                        <div class="user-role">Validator</div>
-                    </div>
+            <div class="d-flex align-items-center gap-2 ms-auto">
+                <div class="dropdown">
+                    <button class="btn btn-link text-decoration-none p-0 d-flex align-items-center gap-2 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        @include('partials.topbar-avatar', ['user' => $tbUser, 'initials' => $tbInitials])
+                        <div class="d-none d-sm-block text-start lh-sm">
+                            <div class="fw-bold fs-13 text-dark">{{ $tbName }}</div>
+                            <div class="fs-11 text-muted">{{ $tbRole }} &middot; {{ $tbUnitName }}</div>
+                        </div>
+                        <i class="bi bi-chevron-down text-muted fs-11 ms-1 d-none d-sm-inline"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end profile-dropdown mt-2">
+                        <li>
+                            <div class="px-3 py-2 mb-1 border-bottom">
+                                <div class="fw-bold fs-13 text-dark">{{ $tbName }}</div>
+                                <div class="fs-11 text-muted">{{ $tbEmail }}</div>
+                            </div>
+                        </li>
+                        <li>
+                            <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="{{ route('validator.pengaturanAkun') }}">
+                                <i class="bi bi-gear text-secondary"></i> Pengaturan Akun
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <a class="dropdown-item py-2 text-danger d-flex align-items-center gap-2" href="javascript:void(0)" onclick="openLogoutModal()">
+                                <i class="bi bi-box-arrow-right"></i> Keluar
+                            </a>
+                        </li>
+                    </ul>
                 </div>
             </div>
         </header>
 
         <!-- Content Area -->
-        <div class="content-body p-4">
+        <div class="content-area">
             <!-- Alert Notifikasi -->
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show border-0 rounded-3 shadow-sm d-flex align-items-center gap-2 mb-4" role="alert">
@@ -232,7 +262,7 @@
                 </div>
             </form>
         </div>
-    </div>
+    </main>
 </div>
 
 <!-- Modal Logout -->
