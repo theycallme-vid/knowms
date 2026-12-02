@@ -133,11 +133,11 @@
                             <div class="fs-12 text-muted fw-medium mb-1">FAQ Terbit Aktif</div>
                             <div class="fs-24 fw-bold text-dark lh-1 mb-1 tabular-nums">{{ number_format($terbitCount ?? 0, 0, ',', '.') }}</div>
                             <div class="fs-12 text-muted">
-                                +{{ $faqTerbitThisMonth ?? 0 }} terbit bln ini &middot;
+                                +{{ $faqTerbitThisMonth ?? 0 }} terbit bulan ini &middot;
                                 @if(($staleFaqCount ?? 0) > 0)
                                     <span style="color: #B45309; font-weight: 600;">{{ $staleFaqCount }} usang (&gt;6 bln)</span>
                                 @else
-                                    <span style="color: #059669; font-weight: 600;">Semua mutakhir</span>
+                                    <span style="color: #059669; font-weight: 600;">Semua terbaru</span>
                                 @endif
                             </div>
                         </div>
@@ -202,7 +202,7 @@
                                 @endif
                             </div>
                             <div class="fs-11 text-muted mt-1">
-                                <span>{{ number_format($weeklySearches ?? 0, 0, ',', '.') }} akses 7 hr</span>
+                                <span>{{ number_format($weeklySearches ?? 0, 0, ',', '.') }} akses 7 hari</span>
                                 @if($weeklyDeltaPct !== null)
                                     &middot;
                                     <span style="color: {{ $weeklyDeltaPct >= 0 ? '#059669' : '#DC2626' }}; font-weight: 600;">
