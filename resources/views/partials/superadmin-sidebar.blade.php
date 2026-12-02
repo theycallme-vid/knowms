@@ -63,3 +63,4 @@
         </a>
     </div>
 </aside>
+<script src="{{ asset('js/sidebar-toggle.js') }}"></script>
