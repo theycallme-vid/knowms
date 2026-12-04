@@ -44,6 +44,7 @@
 
     $userList = isset($users) ? $users : collect();
 
+    <!-- Menghitung jumlah pengguna berdasarkan role -->
     $totalUsers      = count($userList);
     $countSuperAdmin = collect($userList)->where('tRoles_id', 1)->count();
     $countDataEntry  = collect($userList)->where('tRoles_id', 2)->count();

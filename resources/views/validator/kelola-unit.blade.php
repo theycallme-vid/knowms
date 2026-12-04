@@ -137,10 +137,6 @@
             <!-- Page Header -->
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
                 <div>
-                    <h1 class="page-title mb-1">Kelola Unit / Direktorat</h1>
-                    <p class="text-muted fs-13 mb-0">
-                        Tambahkan unit atau fakultas baru agar ruang kerja Validator Unit &amp; Data Entry Unit otomatis tersedia tanpa perlu mengubah kode.
-                    </p>
                 </div>
                 <div>
                     <button type="button" class="btn btn-maroon rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2 shadow-sm fs-13" data-bs-toggle="modal" data-bs-target="#modalTambahUnit">
@@ -181,8 +177,8 @@
                                     data-nama="{{ $dir->nama }}"
                                     data-is-pusat="{{ $dir->is_pusat ? '1' : '0' }}"
                                     data-is-active="{{ $dir->is_active ? '1' : '0' }}">
-                                    <td class="text-muted fw-semibold fs-13 text-start py-3">{{ $idx + 1 }}</td>
-                                    <td class="text-start py-3">
+                                    <td class="text-muted fw-semibold fs-13 text-start py-3">{{ $idx + 1 }}</td> <!-- NO -->
+                                    <td class="text-start py-3"> <!-- NAMA UNIT -->
                                         <div class="d-flex align-items-center gap-3">
                                             <div class="avatar-user-table flex-shrink-0" style="width: 40px; height: 40px; font-size: 1rem; {{ $dir->is_pusat ? 'background-color:#FCEEEF;color:#85172C;' : 'background-color:#EFF6FF;color:#1D4ED8;' }}">
                                                 <i class="bi {{ $dir->is_pusat ? 'bi-bank2' : 'bi-building' }}"></i>
@@ -192,18 +188,18 @@
                                             </div>
                                         </div>
                                     </td>
-                                    <td class="text-center py-3">
+                                    <td class="text-center py-3"> <!-- Jmlh Akun Validator -->
                                         <span class="fw-semibold fs-14 text-dark">{{ $dir->validators_count ?? 0 }}</span>
                                         <span class="fs-13 text-muted">akun</span>
                                     </td>
-                                    <td class="text-center py-3">
+                                    <td class="text-center py-3"> <!-- Jmlh Akun Data Entry -->
                                         <span class="fw-semibold fs-14 text-dark">{{ $dir->data_entries_count ?? 0 }}</span>
                                         <span class="fs-13 text-muted">akun</span>
                                     </td>
-                                    <td class="text-center py-3">
+                                    <td class="text-center py-3"> <!-- Jmlh FAQ -->
                                         <span class="fw-semibold fs-14 text-dark">{{ $dir->faqs_count ?? 0 }}</span>
                                     </td>
-                                    <td class="text-center py-3">
+                                    <td class="text-center py-3"> <!-- STATUS -->
                                         @if($dir->is_active)
                                             <span class="badge-role fs-12 px-3 py-1" style="background-color: #059669; color: #FFFFFF;">
                                                 <span class="badge-status-dot bg-white"></span> Aktif
@@ -214,7 +210,7 @@
                                             </span>
                                         @endif
                                     </td>
-                                    <td class="text-end py-3">
+                                    <td class="text-end py-3"> <!-- AKSI -->
                                         <div class="d-inline-flex align-items-center justify-content-end gap-2">
                                             <button type="button" class="btn-action btn-action-edit" onclick="openEditUnitModal(this)" title="Ubah Unit & Status">
                                                 <i class="bi bi-pencil"></i>
@@ -291,7 +287,7 @@
     </div>
 </div>
 
-<!-- Modal Edit Unit -->
+<!-- Modal Ubah Unit -->
 <div class="modal fade" id="modalEditUnit" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content modal-content-custom">
