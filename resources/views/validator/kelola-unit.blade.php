@@ -37,8 +37,10 @@
         ->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))
         ->implode('') ?: 'KM';
 
-    $totalUnits   = $direktorats->count();
-    $activeUnits  = $direktorats->where('is_active', true)->count();
+    $totalUnits    = $direktorats->count();
+    $fakultasCount = $direktorats->filter(fn ($d) => \App\Models\Direktorat::isFakultasName($d->nama))->count();
+    $unitCount     = $totalUnits - $fakultasCount;
+    $activeUnits   = $direktorats->where('is_active', true)->count();
     $inactiveUnits = $direktorats->where('is_active', false)->count();
 @endphp
 
@@ -152,12 +154,15 @@
 
             <!-- Tabel Unit -->
             <div class="card-custom">
-                <div class="d-flex align-items-center justify-content-end gap-3 mb-3 pb-3 border-bottom">
-                    <div class="d-flex align-items-center gap-2 w-100 w-md-auto justify-content-end">
-                        <div class="search-container" style="max-width: 350px;">
-                            <i class="bi bi-search"></i>
-                            <input type="text" id="unitSearchInput" class="search-input" placeholder="Cari Nama Unit / Fakultas">
-                        </div>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3 pb-3 border-bottom">
+                    <div class="explorer-view-switch" role="tablist" aria-label="Filter kategori unit atau fakultas">
+                        <button type="button" class="kms-seg-btn active" data-kelola-filter="all" role="tab" aria-selected="true" onclick="setKelolaUnitFilter('all')">Semua ({{ $totalUnits }})</button>
+                        <button type="button" class="kms-seg-btn" data-kelola-filter="fakultas" role="tab" aria-selected="false" onclick="setKelolaUnitFilter('fakultas')">Fakultas ({{ $fakultasCount }})</button>
+                        <button type="button" class="kms-seg-btn" data-kelola-filter="unit" role="tab" aria-selected="false" onclick="setKelolaUnitFilter('unit')">Unit ({{ $unitCount }})</button>
+                    </div>
+                    <div class="search-container" style="width: 100%; max-width: 320px;">
+                        <i class="bi bi-search"></i>
+                        <input type="text" id="unitSearchInput" class="search-input" placeholder="Cari Nama Unit / Fakultas">
                     </div>
                 </div>
 
@@ -179,6 +184,7 @@
                                 <tr class="unit-row"
                                     data-id="{{ $dir->id }}"
                                     data-nama="{{ $dir->nama }}"
+                                    data-category="{{ \App\Models\Direktorat::isFakultasName($dir->nama) ? 'fakultas' : 'unit' }}"
                                     data-is-pusat="{{ $dir->is_pusat ? '1' : '0' }}"
                                     data-is-active="{{ $dir->is_active ? '1' : '0' }}">
                                     <td class="text-muted fw-semibold fs-13 text-start py-3">{{ $idx + 1 }}</td>
@@ -240,6 +246,9 @@
                                     <td colspan="7" class="text-center py-5 text-muted fs-13">Belum ada unit terdaftar.</td>
                                 </tr>
                             @endforelse
+                            <tr id="unitFilterEmptyRow" class="d-none">
+                                <td colspan="7" class="text-center py-4 text-muted fs-13">Tidak ada unit atau fakultas yang cocok.</td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -466,18 +475,48 @@
         }
     });
 
-    document.getElementById('unitSearchInput')?.addEventListener('input', function () {
-        const q = (this.value || '').toLowerCase().trim();
+    let activeKelolaUnitFilter = 'all';
+
+    function applyUnitTableFilters() {
+        const q = (document.getElementById('unitSearchInput')?.value || '').toLowerCase().trim();
+        const rows = document.querySelectorAll('#unitTable tbody tr.unit-row');
         let visible = 0;
-        document.querySelectorAll('#unitTable tbody tr.unit-row').forEach(row => {
+
+        rows.forEach(row => {
             const nama = (row.getAttribute('data-nama') || '').toLowerCase();
-            const show = !q || nama.includes(q);
+            const category = row.getAttribute('data-category') || 'unit';
+            const matchesCategory = activeKelolaUnitFilter === 'all' || category === activeKelolaUnitFilter;
+            const matchesQuery = !q || nama.includes(q);
+            const show = matchesCategory && matchesQuery;
+
             row.style.display = show ? '' : 'none';
-            if (show) visible++;
+            if (show) {
+                visible++;
+                const noCell = row.querySelector('td:first-child');
+                if (noCell) noCell.textContent = visible;
+            }
         });
+
+        const emptyRow = document.getElementById('unitFilterEmptyRow');
+        if (emptyRow) {
+            emptyRow.classList.toggle('d-none', rows.length === 0 || visible > 0);
+        }
+
         const counter = document.getElementById('unitVisibleCount');
         if (counter) counter.textContent = visible;
-    });
+    }
+
+    window.setKelolaUnitFilter = function (type) {
+        activeKelolaUnitFilter = ['all', 'fakultas', 'unit'].includes(type) ? type : 'all';
+        document.querySelectorAll('[data-kelola-filter]').forEach(btn => {
+            const isActive = btn.getAttribute('data-kelola-filter') === activeKelolaUnitFilter;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+        applyUnitTableFilters();
+    };
+
+    document.getElementById('unitSearchInput')?.addEventListener('input', applyUnitTableFilters);
 </script>
 </body>
 </html>

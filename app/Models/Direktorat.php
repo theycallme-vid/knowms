@@ -32,6 +32,12 @@ class Direktorat extends Model
         return $this->hasMany(Faq::class, 'tDirektorat_id');
     }
 
+    // shortcut: klasifikasi fakultas vs unit dari awalan nama; tambah kolom tipe di tdirektorat jika suatu saat ada nama fakultas non-standar
+    public static function isFakultasName(?string $nama): bool
+    {
+        return (bool) preg_match('/^(fakultas\b|politeknik\b|program\s+pascasarjana\b)/i', trim((string) $nama));
+    }
+
     /** Ambil ID Direktorat Pusat (Direktorat Akademik) dengan fallback ke 1 */
     public static function pusatId(): int
     {
