@@ -1644,6 +1644,89 @@ body.sidebar-collapsed .kms-header-logo-sep {
     }
 }
 
+.faq-sort-btn {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-subtle);
+    cursor: pointer;
+    transition: color 0.15s ease;
+    white-space: nowrap;
+}
+
+.faq-sort-btn:hover {
+    color: var(--text-heading);
+}
+
+.faq-sort-btn.active {
+    color: var(--brand-maroon);
+}
+
+.pagination-bar {
+    padding: 0.85rem 0.25rem 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-top: 1px solid #F1F5F9;
+    font-size: 0.8125rem;
+    color: var(--text-subtle);
+    background-color: transparent;
+}
+
+.page-btn {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border: 1px solid #E2E8F0;
+    background-color: #FFFFFF;
+    color: var(--text-body);
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.15s ease;
+}
+
+.page-ellipsis {
+    min-width: 22px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-subtle);
+    user-select: none;
+}
+
+.page-btn:hover {
+    background-color: #F1F5F9;
+    color: var(--text-heading);
+}
+
+.page-btn.active {
+    background-color: var(--brand-maroon-soft);
+    color: var(--brand-maroon);
+    border-color: #F8D4D8;
+}
+
+.page-btn.disabled {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
 /* Cetak / Save PDF Laporan Dashboard Super Admin */
 @media print {
     @page {

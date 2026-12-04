@@ -49,6 +49,7 @@ class PenggunaAksesController extends Controller
                     'nama'          => $dir->nama,
                     'is_pusat'      => (bool) $dir->is_pusat,
                     'is_active'     => (bool) ($dir->is_active ?? true),
+                    'category'      => Direktorat::isFakultasName($dir->nama) ? 'fakultas' : 'unit',
                     'waiting_unit'  => 0,
                     'waiting_admik' => 0,
                     'waiting_total' => 0,
@@ -172,14 +173,8 @@ class PenggunaAksesController extends Controller
             $oldestStaleDays = $oldestTerbitTs ? (int) $oldestTerbitTs->diffInDays($nowJkt) : 0;
 
             $unitBottlenecks = collect($unitStatsMap)
-                ->filter(fn ($u) => $u['is_active'] || $u['waiting_total'] > 0)
+                ->filter(fn ($u) => $u['is_active'] || $u['terbit'] > 0)
                 ->sort(function ($a, $b) {
-                    if ($b['overdue'] !== $a['overdue']) {
-                        return $b['overdue'] <=> $a['overdue'];
-                    }
-                    if ($b['waiting_total'] !== $a['waiting_total']) {
-                        return $b['waiting_total'] <=> $a['waiting_total'];
-                    }
                     if ($b['terbit'] !== $a['terbit']) {
                         return $b['terbit'] <=> $a['terbit'];
                     }
@@ -188,7 +183,6 @@ class PenggunaAksesController extends Controller
                     }
                     return strcmp((string) $a['nama'], (string) $b['nama']);
                 })
-                ->take(5)
                 ->map(fn ($u) => (object) $u)
                 ->values();
 
@@ -372,26 +366,16 @@ class PenggunaAksesController extends Controller
                     ->first() ?: null;
             }
 
-            // Statistik Views, Likes & Dislikes memakai covering index + cache 30s, hanya hydrate <= 10 FAQ teratas
+            // Statistik Views, Likes & Dislikes memakai covering index + cache 30s
             $interactionSummary = LogMahasiswa::getFaqInteractionSummary();
             $totalViewsCount    = 0;
             $totalLikesCount    = 0;
             $totalDislikesCount = 0;
 
-            $nonZeroStats = [];
-            $dislikedStats = [];
-
-            foreach ($interactionSummary as $fid => $st) {
+            foreach ($interactionSummary as $st) {
                 $totalViewsCount    += $st['views'];
                 $totalLikesCount    += $st['likes'];
                 $totalDislikesCount += $st['dislikes'];
-
-                if ($st['views'] > 0 || $st['likes'] > 0) {
-                    $nonZeroStats[$fid] = $st;
-                }
-                if ($st['dislikes'] > 0) {
-                    $dislikedStats[$fid] = $st;
-                }
             }
 
             $feedbackTotal = $totalLikesCount + $totalDislikesCount;
@@ -399,47 +383,27 @@ class PenggunaAksesController extends Controller
                 ? (int) round(($totalLikesCount / $feedbackTotal) * 100)
                 : null;
 
-            uasort($nonZeroStats, fn ($a, $b) => (($b['views'] * 100) + $b['likes']) <=> (($a['views'] * 100) + $a['likes']));
-            uasort($dislikedStats, function ($a, $b) {
-                if ($b['dislikes'] !== $a['dislikes']) {
-                    return $b['dislikes'] <=> $a['dislikes'];
-                }
-                return $b['views'] <=> $a['views'];
-            });
+            $publishedFaqs = DB::table('tfaqs as f')
+                ->join('tfaqsversion as fv', function ($j) {
+                    $j->on('fv.tFaqs_id', '=', 'f.id')->where('fv.is_latest', 1);
+                })
+                ->whereRaw("LOWER(COALESCE(fv.status, '')) = 'terbit'")
+                ->select('f.id', 'f.pertanyaan')
+                ->orderBy('f.id')
+                ->get();
 
-            $topViewedSlice   = array_slice($nonZeroStats, 0, 5, true);
-            $topDislikedSlice = array_slice($dislikedStats, 0, 5, true);
-            $topIdsNeeded     = array_values(array_unique(array_merge(array_keys($topViewedSlice), array_keys($topDislikedSlice))));
-            $topFaqQuestions  = !empty($topIdsNeeded)
-                ? Faq::whereIn('id', $topIdsNeeded)->pluck('pertanyaan', 'id')
-                : collect();
-
-            $topViewedFaqs = collect();
-            foreach ($topViewedSlice as $fid => $st) {
-                if (!$topFaqQuestions->has($fid)) {
-                    continue;
-                }
-                $topViewedFaqs->push((object) [
-                    'id'             => $fid,
-                    'pertanyaan'     => (string) $topFaqQuestions[$fid],
-                    'views_count'    => $st['views'],
-                    'likes_count'    => $st['likes'],
-                    'dislikes_count' => $st['dislikes'],
-                ]);
-            }
-
-            $topDislikedFaqs = collect();
-            foreach ($topDislikedSlice as $fid => $st) {
-                if (!$topFaqQuestions->has($fid)) {
-                    continue;
-                }
-                $topDislikedFaqs->push((object) [
-                    'id'             => $fid,
-                    'pertanyaan'     => (string) $topFaqQuestions[$fid],
-                    'views_count'    => $st['views'],
-                    'likes_count'    => $st['likes'],
-                    'dislikes_count' => $st['dislikes'],
-                ]);
+            // shortcut: client-side sort & pagination over all published FAQs; move to AJAX endpoint if FAQ count grows past ~1,000
+            $faqInteractionRows = [];
+            foreach ($publishedFaqs as $pf) {
+                $fid = (string) $pf->id;
+                $st = $interactionSummary[$fid] ?? null;
+                $faqInteractionRows[] = [
+                    'id'         => $fid,
+                    'pertanyaan' => (string) $pf->pertanyaan,
+                    'views'      => (int) ($st['views'] ?? 0),
+                    'likes'      => (int) ($st['likes'] ?? 0),
+                    'dislikes'   => (int) ($st['dislikes'] ?? 0),
+                ];
             }
         } catch (Throwable $e) {
             Log::warning('Gagal memuat statistik dashboard Super Admin: ' . $e->getMessage());
@@ -501,8 +465,7 @@ class PenggunaAksesController extends Controller
             $totalViewsCount = 0;
             $totalLikesCount = 0;
             $totalDislikesCount = 0;
-            $topViewedFaqs = collect();
-            $topDislikedFaqs = collect();
+            $faqInteractionRows = [];
         }
 
         return view('superadmin.dashboard', compact(
@@ -544,8 +507,7 @@ class PenggunaAksesController extends Controller
             'totalViewsCount',
             'totalLikesCount',
             'totalDislikesCount',
-            'topViewedFaqs',
-            'topDislikedFaqs'
+            'faqInteractionRows'
         ));
     }
 

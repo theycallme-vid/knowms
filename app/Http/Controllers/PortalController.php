@@ -35,6 +35,62 @@ class PortalController extends Controller
     ];
 
     /**
+     * Pool kandidat kategori topik dinamis (menggantikan tab Praktikum & Tugas Akhir yang sebelumnya statis).
+     * Pemilihan Top-N dihitung per sesi berdasarkan ketersediaan FAQ relevan, tingkat semester, dan log akses segmen.
+     */
+    public const DYNAMIC_TOPIC_CATEGORIES = [
+        'praktikum' => [
+            'label'          => 'Praktikum & lab',
+            'icon'           => 'bi-eyedropper',
+            'keywords'       => ['praktikum', 'laboratorium', 'skills lab', 'inhal', 'aslab', 'alat ukur', 'alat tes', 'preparat', 'cadaver', 'biosafety'],
+            'word_keywords'  => ['lab', 'k3'],
+            'semester_boost' => ['1-2' => 4, '3-4' => 22, '5-6' => 12, '7+' => -4],
+        ],
+        'kp_magang' => [
+            'label'          => 'KP & magang',
+            'icon'           => 'bi-briefcase',
+            'keywords'       => ['kerja praktik', 'magang', 'mbkm', 'internship', 'praktik kerja', 'survei industri'],
+            'word_keywords'  => ['kp'],
+            'semester_boost' => ['1-2' => -6, '3-4' => 4, '5-6' => 24, '7+' => 4],
+        ],
+        'tugas' => [
+            'label'          => 'Tugas akhir',
+            'icon'           => 'bi-mortarboard',
+            'keywords'       => ['tugas akhir', 'skripsi', 'sempro', 'sidang', 'capstone', 'turnitin', 'pembimbing', 'pendadaran'],
+            'word_keywords'  => [],
+            'semester_boost' => ['1-2' => -15, '3-4' => -10, '5-6' => 4, '7+' => 26],
+        ],
+        'profesi' => [
+            'label'          => 'Ujian profesi',
+            'icon'           => 'bi-award',
+            'keywords'       => ['ujian profesi', 'koas', 'kepaniteraan', 'ukmppd', 'osce', 'apoteker', 'pkpa', 'advokat', 'himpsi', 'sertifikasi profesi', 'uji kompetensi'],
+            'word_keywords'  => [],
+            'semester_boost' => ['1-2' => -12, '3-4' => -4, '5-6' => 10, '7+' => 24],
+        ],
+        'kelulusan' => [
+            'label'          => 'Yudisium & wisuda',
+            'icon'           => 'bi-patch-check',
+            'keywords'       => ['yudisium', 'wisuda', 'ijazah', 'kelulusan', 'skpi', 'legalisir'],
+            'word_keywords'  => [],
+            'semester_boost' => ['1-2' => -15, '3-4' => -10, '5-6' => 0, '7+' => 20],
+        ],
+        'fasilitas' => [
+            'label'          => 'Fasilitas & layanan',
+            'icon'           => 'bi-laptop',
+            'keywords'       => ['fasilitas', 'layanan mahasiswa', 'perpustakaan', 'pusat bahasa', 'layanan kesehatan', 'e-learning', 'sistem informasi', 'wi-fi', 'wifi', 'email kampus', 'workstation'],
+            'word_keywords'  => ['sso', 'ktm'],
+            'semester_boost' => ['1-2' => 22, '3-4' => 10, '5-6' => 6, '7+' => 0],
+        ],
+        'prestasi' => [
+            'label'          => 'Prestasi & lomba',
+            'icon'           => 'bi-trophy',
+            'keywords'       => ['prestasi', 'lomba', 'kompetisi', 'kewirausahaan', 'karir', 'alumni', 'peradilan semu'],
+            'word_keywords'  => ['ukm'],
+            'semester_boost' => ['1-2' => 14, '3-4' => 18, '5-6' => 10, '7+' => 4],
+        ],
+    ];
+
+    /**
      * Menampilkan halaman Tentang KMS (dengan konteks identitas Mahasiswa atau Guest).
      */
     public function tentangKms()
@@ -241,6 +297,16 @@ class PortalController extends Controller
             $publishedFaqs = collect();
         }
 
+        $categories = self::buildExploreCategories(
+            $publishedFaqs,
+            $kodeFakultas,
+            $namaFakultas,
+            $semester,
+            false,
+            2,
+            $settings
+        );
+
         return view('mahasiswa.faq', [
             'kodeFakultas'         => $kodeFakultas,
             'namaFakultas'         => $namaFakultas,
@@ -249,6 +315,7 @@ class PortalController extends Controller
             'tahunAngkatan'        => $tahunAngkatan,
             'semester'             => $semester,
             'fakultasMap'          => self::FAKULTAS_MAP,
+            'categories'           => $categories,
             'publishedFaqs'        => $publishedFaqs,
             'popularKeywords'      => $popularKeywords,
             'idleTimeoutSeconds'   => $settings['idle_timeout_seconds'] ?? 30,
@@ -700,8 +767,8 @@ class PortalController extends Controller
             '14' => ['politeknik', 'vokasi'],
             '15' => ['psikologi'],
             '17' => ['teknobiologi', 'bioteknologi'],
-            '18' => ['kedokteran', 'dokter'],
-            '19' => ['industri kreatif', 'fik', 'desain'],
+            '18' => ['industri kreatif', 'fik', 'desain'],
+            '19' => ['kedokteran', 'dokter'],
         ];
 
         return $faqs->map(function (Faq $faq) use (
@@ -812,6 +879,7 @@ class PortalController extends Controller
                       + ($counts['dislikes'] * $wDislike);
 
             $faq->recommendation_score = $logScore + $fakultasScore + $angkatanScore;
+            $faq->log_score            = $logScore;
             $faq->views_count          = $counts['total'];
             $faq->total_access_count   = $counts['total'];
             $faq->likes_count          = $counts['likes'];
@@ -832,6 +900,229 @@ class PortalController extends Controller
             }
             return strcmp((string) $a->id, (string) $b->id);
         })->values();
+    }
+
+    /**
+     * Menyusun daftar tab "Jelajahi Kategori" secara hybrid:
+     * - Tab inti tetap (Rekomendasi/Populer/Umum/[Fakultas]/Akademik/Biaya)
+     * - Maksimal $dynamicLimit tab topik dinamis dipilih dari DYNAMIC_TOPIC_CATEGORIES
+     *   berdasarkan ketersediaan FAQ relevan (> 0), rata-rata Top-3 skor FAQ, semester NRP, dan log akses segmen.
+     * Sekaligus menyematkan `$faq->category_keys` pada setiap item di $publishedFaqs.
+     */
+    public static function buildExploreCategories(
+        Collection $publishedFaqs,
+        ?string $kodeFakultas,
+        ?string $namaFakultas,
+        ?int $semester,
+        bool $isGuest = false,
+        int $dynamicLimit = 2,
+        ?array $weights = null
+    ): array {
+        $categories = $isGuest
+            ? [
+                ['key' => 'top',      'label' => 'FAQ Populer',      'icon' => 'bi-stars'],
+                ['key' => 'umum',     'label' => 'Kategori umum',    'icon' => 'bi-grid'],
+                ['key' => 'akademik', 'label' => 'Akademik',         'icon' => 'bi-book'],
+                ['key' => 'biaya',    'label' => 'Biaya & beasiswa', 'icon' => 'bi-wallet2'],
+            ]
+            : [
+                ['key' => 'rekomendasi', 'label' => 'Rekomendasi FAQ',                         'icon' => 'bi-person-check'],
+                ['key' => 'top',         'label' => 'FAQ Populer',                             'icon' => 'bi-stars'],
+                ['key' => 'umum',        'label' => 'Kategori umum',                           'icon' => 'bi-grid'],
+                ['key' => 'fakultas',    'label' => $namaFakultas ?: 'Umum (Semua Fakultas)', 'icon' => 'bi-building'],
+                ['key' => 'akademik',    'label' => 'Akademik',                                'icon' => 'bi-book'],
+                ['key' => 'biaya',       'label' => 'Biaya & beasiswa',                        'icon' => 'bi-wallet2'],
+            ];
+
+        if ($publishedFaqs->isEmpty()) {
+            return $categories;
+        }
+
+        $bOwnFak  = (int) ($weights['rec_bonus_own_fakultas'] ?? Setting::DEFAULTS['rec_bonus_own_fakultas']['value']);
+        $bUmumFak = (int) ($weights['rec_bonus_umum_fakultas'] ?? Setting::DEFAULTS['rec_bonus_umum_fakultas']['value']);
+        $activeFakLower = strtolower(trim((string) $namaFakultas));
+
+        $topicFaqs = [];
+
+        foreach ($publishedFaqs as $faq) {
+            $tagNames  = $faq->tags ? $faq->tags->pluck('nama')->all() : [];
+            $tagString = strtolower(implode(' ', $tagNames));
+            $qLower    = strtolower((string) ($faq->pertanyaan ?? ''));
+            $haystack  = trim($tagString . ' ' . $qLower);
+
+            $keys = ['top'];
+
+            if (!$isGuest) {
+                if (empty($faq->is_other_fakultas)) {
+                    $keys[] = 'rekomendasi';
+                }
+
+                $isFakultasMatch = false;
+                if ($kodeFakultas) {
+                    $isFakultasMatch = !empty($faq->is_own_fakultas);
+                    if (!$isFakultasMatch && $activeFakLower !== '' && $activeFakLower !== 'umum (semua fakultas)') {
+                        foreach ($tagNames as $tn) {
+                            $tnLower = strtolower((string) $tn);
+                            if ($tnLower !== '' && (str_contains($tnLower, $activeFakLower) || str_contains($activeFakLower, $tnLower))) {
+                                $isFakultasMatch = true;
+                                break;
+                            }
+                        }
+                    }
+                } elseif (str_contains($tagString, 'fakultas') || str_contains($tagString, 'teknik') || str_contains($tagString, 'politeknik')) {
+                    $isFakultasMatch = true;
+                }
+
+                if ($isFakultasMatch) {
+                    $keys[] = 'fakultas';
+                }
+            }
+
+            if (self::matchesAnyKeyword($haystack, ['umum', 'seluruh mahasiswa', 'registrasi ulang', 'wi-fi', 'sso'])) {
+                $keys[] = 'umum';
+            }
+
+            if (self::matchesAnyKeyword($haystack, [
+                'akademik', 'krs', 'rencana studi', 'cuti', 'transkrip',
+                'surat akademik', 'pindah prodi', 'perwalian', 'sks',
+                'mata kuliah', 'semester', 'prasyarat',
+            ])) {
+                $keys[] = 'akademik';
+            }
+
+            if (self::matchesAnyKeyword($haystack, ['biaya', 'beasiswa', 'ukt', 'cicilan', 'keringanan', 'keuangan'])) {
+                $keys[] = 'biaya';
+            }
+
+            // Tab topik dinamis hanya memasukkan FAQ yang relevan dengan fakultas mahasiswa (atau Umum) agar tidak menampilkan FAQ fakultas lain
+            $eligibleForDynamicTopic = $isGuest || !$kodeFakultas || empty($faq->is_other_fakultas);
+
+            if ($eligibleForDynamicTopic) {
+                foreach (self::DYNAMIC_TOPIC_CATEGORIES as $topicKey => $meta) {
+                    if (self::matchesTopicKeywords($haystack, $meta['keywords'], $meta['word_keywords'])) {
+                        $keys[] = $topicKey;
+                        $topicFaqs[$topicKey][] = $faq;
+                    }
+                }
+            }
+
+            $faq->category_keys = array_values(array_unique($keys));
+        }
+
+        if ($dynamicLimit <= 0 || empty($topicFaqs)) {
+            return $categories;
+        }
+
+        $semesterBucket = null;
+        if (!$isGuest && $semester !== null) {
+            if ($semester >= 7) {
+                $semesterBucket = '7+';
+            } elseif ($semester >= 5) {
+                $semesterBucket = '5-6';
+            } elseif ($semester >= 3) {
+                $semesterBucket = '3-4';
+            } else {
+                $semesterBucket = '1-2';
+            }
+        }
+
+        $scoredTopics = [];
+        foreach (self::DYNAMIC_TOPIC_CATEGORIES as $topicKey => $meta) {
+            $matched = $topicFaqs[$topicKey] ?? [];
+            if (empty($matched)) {
+                continue;
+            }
+
+            $signals = [];
+            $ownCount = 0;
+            $totalViews = 0;
+
+            foreach ($matched as $faq) {
+                $views = (int) ($faq->views_count ?? $faq->total_access_count ?? 0);
+                $likes = (int) ($faq->likes_count ?? 0);
+                $dislikes = (int) ($faq->dislikes_count ?? 0);
+                $totalViews += $views;
+
+                if (!empty($faq->is_own_fakultas)) {
+                    $ownCount++;
+                }
+
+                if ($isGuest) {
+                    $signals[] = ($views * 2) + ($likes * 3) - ($dislikes * 5);
+                } else {
+                    $logScore = (float) ($faq->log_score ?? 0);
+                    $fakBonus = !empty($faq->is_own_fakultas) ? $bOwnFak : $bUmumFak;
+                    $signals[] = $logScore + $fakBonus;
+                }
+            }
+
+            rsort($signals, SORT_NUMERIC);
+            $topSlice = array_slice($signals, 0, 3);
+            $avgTop3  = array_sum($topSlice) / count($topSlice);
+
+            if ($isGuest) {
+                $score = $avgTop3 + min(5, count($matched));
+            } else {
+                $semesterBoost = $semesterBucket !== null ? (int) ($meta['semester_boost'][$semesterBucket] ?? 0) : 0;
+                $score = $avgTop3 + $semesterBoost;
+            }
+
+            $scoredTopics[] = [
+                'key'        => $topicKey,
+                'label'      => $meta['label'],
+                'icon'       => $meta['icon'],
+                'score'      => $score,
+                'own_count'  => $ownCount,
+                'views'      => $totalViews,
+                'faq_count'  => count($matched),
+            ];
+        }
+
+        usort($scoredTopics, static function (array $a, array $b): int {
+            if ($b['score'] !== $a['score']) {
+                return $b['score'] <=> $a['score'];
+            }
+            if ($b['own_count'] !== $a['own_count']) {
+                return $b['own_count'] <=> $a['own_count'];
+            }
+            if ($b['views'] !== $a['views']) {
+                return $b['views'] <=> $a['views'];
+            }
+            return $b['faq_count'] <=> $a['faq_count'];
+        });
+
+        foreach (array_slice($scoredTopics, 0, $dynamicLimit) as $picked) {
+            $categories[] = [
+                'key'   => $picked['key'],
+                'label' => $picked['label'],
+                'icon'  => $picked['icon'],
+            ];
+        }
+
+        return $categories;
+    }
+
+    private static function matchesAnyKeyword(string $haystack, array $keywords): bool
+    {
+        foreach ($keywords as $kw) {
+            if ($kw !== '' && str_contains($haystack, $kw)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function matchesTopicKeywords(string $haystack, array $keywords, array $wordKeywords = []): bool
+    {
+        if (self::matchesAnyKeyword($haystack, $keywords)) {
+            return true;
+        }
+        foreach ($wordKeywords as $word) {
+            if ($word !== '' && preg_match('/\b' . preg_quote($word, '/') . '\b/i', $haystack)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

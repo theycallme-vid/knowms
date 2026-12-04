@@ -41,149 +41,13 @@
     $activeTahunAngkatan = $tahunAngkatan ?? session('tahun_angkatan') ?? ($activeKodeAngkatan ? ('20' . $activeKodeAngkatan) : null);
     $activeSemester      = $semester ?? session('semester') ?? \App\Http\Controllers\PortalController::estimateSemester($activeTahunAngkatan);
 
-    $categories = [
-        ['key' => 'rekomendasi', 'label' => 'Rekomendasi FAQ',      'icon' => 'bi-person-check'],
-        ['key' => 'top',         'label' => 'FAQ Populer',          'icon' => 'bi-stars'],
-        ['key' => 'umum',        'label' => 'Kategori umum',        'icon' => 'bi-grid'],
-        ['key' => 'fakultas',    'label' => $activeNamaFakultas,    'icon' => 'bi-building'],
-        ['key' => 'akademik',    'label' => 'Akademik',             'icon' => 'bi-book'],
-        ['key' => 'biaya',       'label' => 'Biaya & beasiswa',     'icon' => 'bi-wallet2'],
-        ['key' => 'praktikum',   'label' => 'Praktikum',            'icon' => 'bi-eyedropper'],
-        ['key' => 'tugas',       'label' => 'Tugas akhir',          'icon' => 'bi-mortarboard'],
-    ];
-
-    $resolveCategoryKeys = function ($dbFaq, $activeNamaFakultas) {
-        $tagNames = $dbFaq->tags->pluck('nama')->toArray();
-        $tagString = strtolower(implode(' ', $tagNames));
-        $qLower = strtolower($dbFaq->pertanyaan);
-        $keys = ['top'];
-        if (empty($dbFaq->is_other_fakultas)) {
-            $keys[] = 'rekomendasi';
-        }
-
-        // 1. Kategori Fakultas
-        $activeFak = strtolower(trim((string) $activeNamaFakultas));
-        $isFakultasMatch = false;
-
-        if ($activeFak && $activeFak !== 'umum (semua fakultas)' && $activeFak !== 'guest') {
-            if (str_contains($activeFak, 'teknik') && (str_contains($tagString, 'teknik') || str_contains($qLower, 'teknik'))) {
-                $isFakultasMatch = true;
-            } elseif (str_contains($activeFak, 'farmasi') && (str_contains($tagString, 'farmasi') || str_contains($qLower, 'farmasi'))) {
-                $isFakultasMatch = true;
-            } elseif (str_contains($activeFak, 'hukum') && (str_contains($tagString, 'hukum') || str_contains($qLower, 'hukum'))) {
-                $isFakultasMatch = true;
-            } elseif ((str_contains($activeFak, 'bisnis') || str_contains($activeFak, 'ekonomi')) && (str_contains($tagString, 'bisnis') || str_contains($tagString, 'ekonomi') || str_contains($qLower, 'fbe') || str_contains($qLower, 'manajemen') || str_contains($qLower, 'akuntansi'))) {
-                $isFakultasMatch = true;
-            } elseif (str_contains($activeFak, 'kedokteran') && (str_contains($tagString, 'kedokteran') || str_contains($qLower, 'dokter') || str_contains($qLower, 'kedokteran'))) {
-                $isFakultasMatch = true;
-            } elseif (str_contains($activeFak, 'psikologi') && (str_contains($tagString, 'psikologi') || str_contains($qLower, 'psikologi'))) {
-                $isFakultasMatch = true;
-            } elseif (str_contains($activeFak, 'teknobiologi') && (str_contains($tagString, 'teknobiologi') || str_contains($qLower, 'bioteknologi') || str_contains($qLower, 'teknobiologi'))) {
-                $isFakultasMatch = true;
-            } elseif (str_contains($activeFak, 'industri kreatif') && (str_contains($tagString, 'kreatif') || str_contains($tagString, 'fik') || str_contains($qLower, 'desain'))) {
-                $isFakultasMatch = true;
-            } elseif (str_contains($activeFak, 'politeknik') && (str_contains($tagString, 'politeknik') || str_contains($qLower, 'vokasi') || str_contains($qLower, 'politeknik'))) {
-                $isFakultasMatch = true;
-            } else {
-                foreach ($tagNames as $tn) {
-                    if (str_contains(strtolower($tn), $activeFak) || str_contains($activeFak, strtolower($tn))) {
-                        $isFakultasMatch = true;
-                        break;
-                    }
-                }
-            }
-        } else {
-            if (str_contains($tagString, 'fakultas') || str_contains($tagString, 'teknik') || str_contains($tagString, 'politeknik')) {
-                $isFakultasMatch = true;
-            }
-        }
-
-        if ($isFakultasMatch) {
-            $keys[] = 'fakultas';
-        }
-
-        // 2. Kategori Umum
-        if (
-            str_contains($tagString, 'umum') ||
-            str_contains($qLower, 'umum') ||
-            str_contains($qLower, 'seluruh mahasiswa') ||
-            str_contains($qLower, 'registrasi ulang') ||
-            str_contains($qLower, 'wi-fi') ||
-            str_contains($qLower, 'sso')
-        ) {
-            $keys[] = 'umum';
-        }
-
-        // 3. Kategori Akademik
-        if (
-            str_contains($tagString, 'akademik') ||
-            str_contains($tagString, 'krs') ||
-            str_contains($tagString, 'rencana studi') ||
-            str_contains($tagString, 'cuti') ||
-            str_contains($tagString, 'transkrip') ||
-            str_contains($tagString, 'surat akademik') ||
-            str_contains($tagString, 'pindah prodi') ||
-            str_contains($qLower, 'krs') ||
-            str_contains($qLower, 'perwalian') ||
-            str_contains($qLower, 'sks') ||
-            str_contains($qLower, 'mata kuliah') ||
-            str_contains($qLower, 'semester') ||
-            str_contains($qLower, 'prasyarat') ||
-            str_contains($qLower, 'akademik')
-        ) {
-            $keys[] = 'akademik';
-        }
-
-        // 4. Kategori Biaya & Beasiswa
-        if (
-            str_contains($tagString, 'biaya') ||
-            str_contains($tagString, 'beasiswa') ||
-            str_contains($qLower, 'biaya') ||
-            str_contains($qLower, 'ukt') ||
-            str_contains($qLower, 'cicilan') ||
-            str_contains($qLower, 'beasiswa') ||
-            str_contains($qLower, 'keringanan') ||
-            str_contains($qLower, 'keuangan')
-        ) {
-            $keys[] = 'biaya';
-        }
-
-        // 5. Kategori Praktikum
-        if (
-            str_contains($tagString, 'praktikum') ||
-            str_contains($tagString, 'laboratorium') ||
-            str_contains($tagString, 'fasilitas') ||
-            str_contains($qLower, 'praktikum') ||
-            str_contains($qLower, 'laboratorium') ||
-            str_contains($qLower, 'lab') ||
-            str_contains($qLower, 'inhal') ||
-            str_contains($qLower, 'aslab') ||
-            str_contains($qLower, 'k3') ||
-            str_contains($qLower, 'alat')
-        ) {
-            $keys[] = 'praktikum';
-        }
-
-        // 6. Kategori Tugas Akhir
-        if (
-            str_contains($tagString, 'tugas akhir') ||
-            str_contains($tagString, 'yudisium') ||
-            str_contains($tagString, 'wisuda') ||
-            str_contains($tagString, 'capstone') ||
-            str_contains($qLower, 'tugas akhir') ||
-            str_contains($qLower, 'skripsi') ||
-            str_contains($qLower, 'sempro') ||
-            str_contains($qLower, 'sidang') ||
-            str_contains($qLower, 'yudisium') ||
-            str_contains($qLower, 'wisuda') ||
-            str_contains($qLower, 'turnitin') ||
-            str_contains($qLower, 'pembimbing')
-        ) {
-            $keys[] = 'tugas';
-        }
-
-        return array_values(array_unique($keys));
-    };
+    $categories = $categories ?? \App\Http\Controllers\PortalController::buildExploreCategories(
+        $publishedFaqs ?? collect(),
+        $activeKodeFakultas,
+        $activeNamaFakultas,
+        $activeSemester,
+        false
+    );
 
     $faqs = [
         [
@@ -315,7 +179,7 @@
                 : '#';
             $tagNamesList = $dbFaq->tags->pluck('nama')->values()->all();
             $tagNames = implode(' · ', $tagNamesList);
-            $assignedKeys = $resolveCategoryKeys($dbFaq, $activeNamaFakultas);
+            $assignedKeys = is_array($dbFaq->category_keys ?? null) ? $dbFaq->category_keys : ['top'];
 
             $versionsHistory = [];
             foreach ($dbFaq->versions as $vIdx => $verItem) {
