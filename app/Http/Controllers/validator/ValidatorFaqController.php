@@ -9,6 +9,7 @@ use App\Models\Direktorat;
 use App\Models\Faq;
 use App\Models\FaqValidasiLog;
 use App\Models\FaqVersion;
+use App\Models\LogMahasiswa;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\FaqSimilarityService;
@@ -19,6 +20,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class ValidatorFaqController extends Controller
@@ -161,12 +163,34 @@ class ValidatorFaqController extends Controller
                 }
             }
 
-            $sort = $request->get('sort', 'terbaru');
-            match ($sort) {
-                'terlama' => $query->oldest('updated_at'),
-                'az'      => $query->orderBy('pertanyaan'),
-                default   => $query->latest('updated_at'),
-            };
+            $sort = (string) $request->get('sort', 'terbaru');
+            $interactionSorts = ['views_desc', 'views_asc', 'likes_desc', 'likes_asc', 'dislikes_desc', 'dislikes_asc'];
+            if (in_array($sort, $interactionSorts, true) && Schema::hasTable('tlogmahasiswa')) {
+                $query->select('tfaqs.*')
+                    ->leftJoinSub(
+                        LogMahasiswa::interactionStatsSubquery(),
+                        'faq_stats',
+                        fn ($join) => $join->on('faq_stats.tFaqs_id', '=', 'tfaqs.id')
+                    );
+
+                match ($sort) {
+                    'views_desc'    => $query->orderByRaw('COALESCE(faq_stats.views_total, 0) DESC')->orderByDesc('tfaqs.updated_at')->orderByDesc('tfaqs.id'),
+                    'views_asc'     => $query->orderByRaw('COALESCE(faq_stats.views_total, 0) ASC')->orderByDesc('tfaqs.updated_at')->orderByDesc('tfaqs.id'),
+                    'likes_desc'    => $query->orderByRaw('COALESCE(faq_stats.likes_total, 0) DESC')->orderByRaw('COALESCE(faq_stats.views_total, 0) DESC')->orderByDesc('tfaqs.updated_at'),
+                    'likes_asc'     => $query->orderByRaw('COALESCE(faq_stats.likes_total, 0) ASC')->orderByRaw('COALESCE(faq_stats.views_total, 0) ASC')->orderByDesc('tfaqs.updated_at'),
+                    'dislikes_desc' => $query->orderByRaw('COALESCE(faq_stats.dislikes_total, 0) DESC')->orderByRaw('COALESCE(faq_stats.views_total, 0) DESC')->orderByDesc('tfaqs.updated_at'),
+                    'dislikes_asc'  => $query->orderByRaw('COALESCE(faq_stats.dislikes_total, 0) ASC')->orderByRaw('COALESCE(faq_stats.views_total, 0) ASC')->orderByDesc('tfaqs.updated_at'),
+                };
+            } else {
+                match ($sort) {
+                    'terlama'   => $query->oldest('tfaqs.updated_at')->orderBy('tfaqs.id'),
+                    'az'        => $query->orderBy('tfaqs.pertanyaan')->orderBy('tfaqs.id'),
+                    'za'        => $query->orderByDesc('tfaqs.pertanyaan')->orderByDesc('tfaqs.id'),
+                    'kode_asc'  => $query->orderBy('tfaqs.id'),
+                    'kode_desc' => $query->orderByDesc('tfaqs.id'),
+                    default     => $query->latest('tfaqs.updated_at')->orderByDesc('tfaqs.id'),
+                };
+            }
 
             $faqs = $query->paginate(6)->withQueryString();
             $interactionSummary = \App\Models\LogMahasiswa::getFaqInteractionSummary($faqs->getCollection()->pluck('id')->all());

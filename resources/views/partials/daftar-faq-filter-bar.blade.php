@@ -119,10 +119,30 @@
             @endif
 
             <!-- Sort -->
-            <select name="sort" class="filter-select" onchange="submitFaqFilterForm()">
-                <option value="terbaru" {{ request('sort', 'terbaru') === 'terbaru' ? 'selected' : '' }}>Terbaru</option>
-                <option value="terlama" {{ request('sort') === 'terlama'            ? 'selected' : '' }}>Terlama</option>
-                <option value="az"      {{ request('sort') === 'az'                 ? 'selected' : '' }}>A &rarr; Z</option>
+            @php
+                $activeSort = (string) request('sort', 'terbaru');
+                $showInteractionSortOpts = !empty($showInteractionSort);
+            @endphp
+            <select name="sort" class="filter-select" onchange="submitFaqFilterForm()" aria-label="Urutkan FAQ">
+                <option value="terbaru" {{ $activeSort === 'terbaru' ? 'selected' : '' }}>Terbaru</option>
+                <option value="terlama" {{ $activeSort === 'terlama' ? 'selected' : '' }}>Terlama</option>
+                @if($showInteractionSortOpts)
+                    <option value="views_desc"    {{ $activeSort === 'views_desc'    ? 'selected' : '' }}>Views Tertinggi</option>
+                    <option value="views_asc"     {{ $activeSort === 'views_asc'     ? 'selected' : '' }}>Views Terendah</option>
+                    <option value="likes_desc"    {{ $activeSort === 'likes_desc'    ? 'selected' : '' }}>Like Tertinggi</option>
+                    <option value="likes_asc"     {{ $activeSort === 'likes_asc'     ? 'selected' : '' }}>Like Terendah</option>
+                    <option value="dislikes_desc" {{ $activeSort === 'dislikes_desc' ? 'selected' : '' }}>Dislike Tertinggi</option>
+                    <option value="dislikes_asc"  {{ $activeSort === 'dislikes_asc'  ? 'selected' : '' }}>Dislike Terendah</option>
+                    <option value="az"            {{ $activeSort === 'az'            ? 'selected' : '' }}>Pertanyaan A &rarr; Z</option>
+                    <option value="za"            {{ $activeSort === 'za'            ? 'selected' : '' }}>Pertanyaan Z &rarr; A</option>
+                    @if($activeSort === 'kode_asc')
+                        <option value="kode_asc" selected>Kode A &rarr; Z</option>
+                    @elseif($activeSort === 'kode_desc')
+                        <option value="kode_desc" selected>Kode Z &rarr; A</option>
+                    @endif
+                @else
+                    <option value="az" {{ $activeSort === 'az' ? 'selected' : '' }}>A &rarr; Z</option>
+                @endif
             </select>
 
             @if($hasActiveFilter)

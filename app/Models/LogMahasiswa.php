@@ -98,4 +98,19 @@ class LogMahasiswa extends Model
 
         return $compute($faqIds);
     }
+
+    /**
+     * Subquery agregasi Views, Likes, dan Dislikes per FAQ untuk kebutuhan sorting di database.
+     * Klasifikasi disamakan persis dengan getFaqInteractionSummary() dan kompatibel MySQL/SQLite.
+     */
+    public static function interactionStatsSubquery()
+    {
+        return DB::table('tlogmahasiswa')
+            ->whereNotNull('tFaqs_id')
+            ->select('tFaqs_id')
+            ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(jenis_interaksi, '')) = 'like' THEN 1 ELSE 0 END) as likes_total")
+            ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(jenis_interaksi, '')) = 'dislike' OR (COALESCE(jenis_interaksi, '') = '' AND COALESCE(hasil, 0) = 0) THEN 1 ELSE 0 END) as dislikes_total")
+            ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(jenis_interaksi, '')) NOT IN ('like', 'dislike') AND NOT (COALESCE(jenis_interaksi, '') = '' AND COALESCE(hasil, 0) = 0) THEN 1 ELSE 0 END) as views_total")
+            ->groupBy('tFaqs_id');
+    }
 }

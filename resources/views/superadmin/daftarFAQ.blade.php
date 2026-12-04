@@ -363,22 +363,74 @@
 
                 <!-- Filter Bar -->
                 @include('partials.daftar-faq-filter-bar', [
-                    'actionRoute'      => route('superadmin.daftarFAQ'),
-                    'kataKunciOptions' => $kataKunciOptions ?? collect(),
-                    'direktorats'      => $direktorats ?? collect(),
-                    'showUnitFilter'   => true,
+                    'actionRoute'         => route('superadmin.daftarFAQ'),
+                    'kataKunciOptions'    => $kataKunciOptions ?? collect(),
+                    'direktorats'         => $direktorats ?? collect(),
+                    'showUnitFilter'      => true,
+                    'showInteractionSort' => true,
                 ])
+
+                @php
+                    $currentSort      = (string) request('sort', 'terbaru');
+                    $sortUrl          = fn (string $targetSort) => route('superadmin.daftarFAQ', array_merge(
+                        request()->except(['sort', 'page']),
+                        ['sort' => $targetSort]
+                    ));
+                    $nextKodeSort     = $currentSort === 'kode_desc'     ? 'kode_asc'     : 'kode_desc';
+                    $nextQSort        = $currentSort === 'az'            ? 'za'           : 'az';
+                    $nextViewsSort    = $currentSort === 'views_desc'    ? 'views_asc'    : 'views_desc';
+                    $nextLikesSort    = $currentSort === 'likes_desc'    ? 'likes_asc'    : 'likes_desc';
+                    $nextDislikesSort = $currentSort === 'dislikes_desc' ? 'dislikes_asc' : 'dislikes_desc';
+                @endphp
 
                 <!-- Table -->
                 <div class="table-responsive">
                     <table class="faq-table">
                         <thead>
                             <tr>
-                                <th style="width:115px;">Kode / Versi</th>
-                                <th>Pertanyaan</th>
-                                <th style="width:185px;">Unit</th>
-                                <th style="width:225px;">Status</th>
-                                <th style="width:210px;" class="text-end pe-4">Aksi</th>
+                                <th style="width:115px;">
+                                    <a href="{{ $sortUrl($nextKodeSort) }}"
+                                       class="faq-sort-btn text-decoration-none {{ in_array($currentSort, ['kode_asc', 'kode_desc'], true) ? 'active' : '' }}"
+                                       title="Urutkan berdasarkan kode FAQ">
+                                        Kode / Versi
+                                        <i class="bi {{ $currentSort === 'kode_asc' ? 'bi-sort-up' : ($currentSort === 'kode_desc' ? 'bi-sort-down' : 'bi-arrow-down-up opacity-50') }} ms-1"></i>
+                                    </a>
+                                </th>
+                                <th>
+                                    <a href="{{ $sortUrl($nextQSort) }}"
+                                       class="faq-sort-btn text-decoration-none {{ in_array($currentSort, ['az', 'za'], true) ? 'active' : '' }}"
+                                       title="Urutkan pertanyaan A-Z / Z-A">
+                                        Pertanyaan
+                                        <i class="bi {{ $currentSort === 'az' ? 'bi-sort-alpha-down' : ($currentSort === 'za' ? 'bi-sort-alpha-up' : 'bi-arrow-down-up opacity-50') }} ms-1"></i>
+                                    </a>
+                                </th>
+                                <th style="width:160px;">Unit</th>
+                                <th style="width:185px;">Status</th>
+                                <th style="width:86px;" class="text-center">
+                                    <a href="{{ $sortUrl($nextViewsSort) }}"
+                                       class="faq-sort-btn text-decoration-none justify-content-center w-100 {{ in_array($currentSort, ['views_desc', 'views_asc'], true) ? 'active' : '' }}"
+                                       title="Urutkan berdasarkan jumlah views">
+                                        Views
+                                        <i class="bi {{ $currentSort === 'views_desc' ? 'bi-sort-down' : ($currentSort === 'views_asc' ? 'bi-sort-up' : 'bi-arrow-down-up opacity-50') }} ms-1"></i>
+                                    </a>
+                                </th>
+                                <th style="width:80px;" class="text-center">
+                                    <a href="{{ $sortUrl($nextLikesSort) }}"
+                                       class="faq-sort-btn text-decoration-none justify-content-center w-100 {{ in_array($currentSort, ['likes_desc', 'likes_asc'], true) ? 'active' : '' }}"
+                                       title="Urutkan berdasarkan jumlah like">
+                                        Like
+                                        <i class="bi {{ $currentSort === 'likes_desc' ? 'bi-sort-down' : ($currentSort === 'likes_asc' ? 'bi-sort-up' : 'bi-arrow-down-up opacity-50') }} ms-1"></i>
+                                    </a>
+                                </th>
+                                <th style="width:92px;" class="text-center">
+                                    <a href="{{ $sortUrl($nextDislikesSort) }}"
+                                       class="faq-sort-btn text-decoration-none justify-content-center w-100 {{ in_array($currentSort, ['dislikes_desc', 'dislikes_asc'], true) ? 'active' : '' }}"
+                                       title="Urutkan berdasarkan jumlah dislike">
+                                        Dislike
+                                        <i class="bi {{ $currentSort === 'dislikes_desc' ? 'bi-sort-down' : ($currentSort === 'dislikes_asc' ? 'bi-sort-up' : 'bi-arrow-down-up opacity-50') }} ms-1"></i>
+                                    </a>
+                                </th>
+                                <th style="width:96px;" class="text-end pe-4">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -468,6 +520,28 @@
                                         @endif
                                     </td>
 
+                                    <!-- Views, Like, Dislike (terpisah & bisa diurutkan masing-masing) -->
+                                    @php
+                                        $vCount = (int) ($faq->views_count ?? 0);
+                                        $lCount = (int) ($faq->likes_count ?? 0);
+                                        $dCount = (int) ($faq->dislikes_count ?? 0);
+                                    @endphp
+                                    <td class="text-center fw-semibold fs-13 tabular-nums text-dark" title="Total dilihat: {{ number_format($vCount, 0, ',', '.') }}">
+                                        <span style="{{ in_array($currentSort, ['views_desc', 'views_asc'], true) ? 'color: #85172C; font-weight: 700;' : '' }}">
+                                            <i class="bi bi-eye text-secondary me-1"></i>{{ number_format($vCount, 0, ',', '.') }}
+                                        </span>
+                                    </td>
+                                    <td class="text-center fw-semibold fs-13 tabular-nums {{ $lCount > 0 ? 'text-success' : 'text-muted' }}" title="Total like: {{ number_format($lCount, 0, ',', '.') }}">
+                                        <span style="{{ in_array($currentSort, ['likes_desc', 'likes_asc'], true) ? 'font-weight: 700;' : '' }}">
+                                            <i class="bi bi-hand-thumbs-up me-1"></i>{{ number_format($lCount, 0, ',', '.') }}
+                                        </span>
+                                    </td>
+                                    <td class="text-center fs-13 tabular-nums {{ $dCount > 0 ? 'fw-bold text-danger' : 'fw-semibold text-muted' }}" title="Total dislike: {{ number_format($dCount, 0, ',', '.') }}">
+                                        <span style="{{ in_array($currentSort, ['dislikes_desc', 'dislikes_asc'], true) ? 'font-weight: 700;' : '' }}">
+                                            <i class="bi {{ $dCount > 0 ? 'bi-hand-thumbs-down-fill' : 'bi-hand-thumbs-down' }} me-1"></i>{{ number_format($dCount, 0, ',', '.') }}
+                                        </span>
+                                    </td>
+
                                     <!-- Aksi (Lihat Detail; Override tersedia di dalam modal Lihat Detail) -->
                                     <td class="text-end pe-4">
                                         <div class="d-inline-flex gap-2 align-items-center justify-content-end">
@@ -479,7 +553,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="text-center py-5">
+                                    <td colspan="8" class="text-center py-5">
                                         <div class="d-flex flex-column align-items-center gap-2 text-muted">
                                             <i class="bi bi-journal-x fs-1 opacity-30"></i>
                                             <div class="fw-semibold fs-14">Belum ada FAQ ditemukan</div>
