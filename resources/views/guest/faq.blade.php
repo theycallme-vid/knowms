@@ -29,95 +29,13 @@
     | Pada halaman Guest, kategori "Fakultas Teknik" digantikan dengan "Guest",
     | karena guest tidak terikat pada satu fakultas spesifik.
     */
-    $categories = [
-        ['key' => 'top',       'label' => 'FAQ Populer',          'icon' => 'bi-stars'],
-        ['key' => 'umum',      'label' => 'Kategori umum',        'icon' => 'bi-grid'],
-        ['key' => 'akademik',  'label' => 'Akademik',             'icon' => 'bi-book'],
-        ['key' => 'biaya',     'label' => 'Biaya & beasiswa',     'icon' => 'bi-wallet2'],
-        ['key' => 'praktikum', 'label' => 'Praktikum',            'icon' => 'bi-eyedropper'],
-        ['key' => 'tugas',     'label' => 'Tugas akhir',          'icon' => 'bi-mortarboard'],
-    ];
-
-    $resolveCategoryKeys = function ($dbFaq) {
-        $tagNames = $dbFaq->tags->pluck('nama')->toArray();
-        $tagString = strtolower(implode(' ', $tagNames));
-        $qLower = strtolower($dbFaq->pertanyaan);
-        $keys = ['top'];
-
-        // Kategori Umum
-        if (
-            str_contains($tagString, 'umum') ||
-            str_contains($qLower, 'umum') ||
-            str_contains($qLower, 'seluruh mahasiswa') ||
-            str_contains($qLower, 'registrasi ulang')
-        ) {
-            $keys[] = 'umum';
-        }
-
-        // Kategori Akademik
-        if (
-            str_contains($tagString, 'akademik') ||
-            str_contains($tagString, 'krs') ||
-            str_contains($tagString, 'rencana studi') ||
-            str_contains($tagString, 'cuti') ||
-            str_contains($tagString, 'transkrip') ||
-            str_contains($tagString, 'surat akademik') ||
-            str_contains($tagString, 'pindah prodi') ||
-            str_contains($qLower, 'krs') ||
-            str_contains($qLower, 'perwalian') ||
-            str_contains($qLower, 'sks') ||
-            str_contains($qLower, 'mata kuliah') ||
-            str_contains($qLower, 'semester') ||
-            str_contains($qLower, 'akademik')
-        ) {
-            $keys[] = 'akademik';
-        }
-
-        // Kategori Biaya & Beasiswa
-        if (
-            str_contains($tagString, 'biaya') ||
-            str_contains($tagString, 'beasiswa') ||
-            str_contains($qLower, 'biaya') ||
-            str_contains($qLower, 'ukt') ||
-            str_contains($qLower, 'cicilan') ||
-            str_contains($qLower, 'beasiswa') ||
-            str_contains($qLower, 'keuangan')
-        ) {
-            $keys[] = 'biaya';
-        }
-
-        // Kategori Praktikum
-        if (
-            str_contains($tagString, 'praktikum') ||
-            str_contains($tagString, 'laboratorium') ||
-            str_contains($tagString, 'fasilitas') ||
-            str_contains($qLower, 'praktikum') ||
-            str_contains($qLower, 'laboratorium') ||
-            str_contains($qLower, 'lab') ||
-            str_contains($qLower, 'alat') ||
-            str_contains($qLower, 'k3')
-        ) {
-            $keys[] = 'praktikum';
-        }
-
-        // Kategori Tugas Akhir
-        if (
-            str_contains($tagString, 'tugas akhir') ||
-            str_contains($tagString, 'yudisium') ||
-            str_contains($tagString, 'wisuda') ||
-            str_contains($tagString, 'capstone') ||
-            str_contains($qLower, 'tugas akhir') ||
-            str_contains($qLower, 'skripsi') ||
-            str_contains($qLower, 'sempro') ||
-            str_contains($qLower, 'sidang') ||
-            str_contains($qLower, 'yudisium') ||
-            str_contains($qLower, 'turnitin')
-        ) {
-            $keys[] = 'tugas';
-        }
-
-        return array_values(array_unique($keys));
-    };
+    $categories = $categories ?? \App\Http\Controllers\PortalController::buildExploreCategories(
+        $publishedFaqs ?? collect(),
+        null,
+        null,
+        null,
+        true
+    );
 
     $faqs = [
         ['id' => 1, 'q' => 'Bagaimana cara mengisi dan mengajukan KRS?', 'cat' => 'KRS & perkuliahan', 'keys' => ['top', 'akademik', 'umum'], 'a' => null, 'source_type' => 'public', 'source_label' => 'Cek jadwal dan ketentuan terbaru di portal akademik fakultasmu.', 'source_url' => '#'],
@@ -137,7 +55,7 @@
             $sourceLabel = $pustaka ? ($pustaka->judul_tampil ?: $pustaka->link) : null;
             $sourceUrl = ($pustaka && $pustaka->resolved_url !== '') ? $pustaka->resolved_url : '#';
             $tagNames = $dbFaq->tags->pluck('nama')->implode(' · ');
-            $assignedKeys = $resolveCategoryKeys($dbFaq);
+            $assignedKeys = is_array($dbFaq->category_keys ?? null) ? $dbFaq->category_keys : ['top'];
             $mappedDbFaqs[] = [
                 'id'             => $idx + 1,
                 'faq_id'         => $dbFaq->id,

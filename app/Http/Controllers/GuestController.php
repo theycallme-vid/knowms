@@ -85,7 +85,18 @@ class GuestController extends Controller
             $publishedFaqs = collect();
         }
 
+        $categories = PortalController::buildExploreCategories(
+            $publishedFaqs,
+            null,
+            null,
+            null,
+            true,
+            2,
+            $settings
+        );
+
         return view('guest.faq', [
+            'categories'           => $categories,
             'publishedFaqs'        => $publishedFaqs,
             'popularKeywords'      => $popularKeywords,
             'idleTimeoutSeconds'   => $settings['idle_timeout_seconds'] ?? 30,
