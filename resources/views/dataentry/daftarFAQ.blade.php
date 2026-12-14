@@ -934,7 +934,5 @@
     @endif
 </script>
 
-<!-- Notifikasi Panggilan Masuk Layanan Akademik untuk Staf Unit Terpilih -->
-@include('partials.admin-incoming-call-alert')
 </body>
 </html>
