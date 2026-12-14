@@ -66,14 +66,6 @@ Route::get('/panduan-penggunaan', [PortalController::class, 'panduanPenggunaan']
 
 // HALAMAN LAYANAN AKADEMIK: KONTAK LANGSUNG (PANGGILAN SUARA AUDIO ONLY & HOTLINE WHATSAPP QR)
 Route::get('/layanan-akademik/kontak', [LayananAkademikController::class, 'kontak'])->name('layanan.kontak');
-Route::post('/layanan-akademik/api/start-audio', [LayananAkademikController::class, 'startAudioCallApi'])->name('layanan.audiocall.api.start');
-
-// LAYANAN AKADEMIK: VIDEO/AUDIO CALL JITSI MEET & API
-Route::get('/layanan-akademik/video-call/start', [LayananAkademikController::class, 'startVideoCall'])->name('layanan.videocall.create');
-Route::get('/layanan-akademik/video-call/{roomId}', [LayananAkademikController::class, 'videoCallRoom'])->name('layanan.videocall.room');
-Route::post('/layanan-akademik/video-call/join', [LayananAkademikController::class, 'joinRoom'])->name('layanan.videocall.join');
-Route::get('/layanan-akademik/api/active-calls', [LayananAkademikController::class, 'getActiveCalls'])->middleware('throttle:60,1')->name('layanan.videocall.api.active');
-Route::post('/layanan-akademik/api/end/{roomId}', [LayananAkademikController::class, 'endCall'])->middleware('throttle:30,1')->name('layanan.videocall.api.end');
 
 // HALAMAN GUEST: FAQ untuk Tamu / Pengunjung tanpa input NRP & tanpa Scan KTM
 Route::get('/guest', [GuestController::class, 'index'])->name('guest.faq');
@@ -236,10 +228,6 @@ Route::middleware(['auth', 'role:Validator', 'validator.scope:pusat'])->prefix('
     Route::post('/pengguna-akses/remove-role/{id}', [PenggunaAksesController::class, 'removeRole'])->name('pengguna.removeRole');
     Route::post('/pengguna-akses/toggle-status/{id}', [PenggunaAksesController::class, 'toggleStatus'])->name('pengguna.toggleStatus');
     Route::post('/pengguna-akses/delete/{id}', [PenggunaAksesController::class, 'destroy'])->name('pengguna.destroy');
-
-    // Pengaturan Unit Penerima Alert Call (Khusus Validator Admik)
-    Route::get('/pengaturan-alert-call', [ValidatorFaqController::class, 'pengaturanAlertCall'])->name('pengaturanAlertCall');
-    Route::post('/pengaturan-alert-call/update', [ValidatorFaqController::class, 'updatePengaturanAlertCall'])->name('pengaturanAlertCall.update');
 
     // Pengaturan Akun Validator Admik
     Route::get('/pengaturan-akun', [ValidatorPengaturanAkunController::class, 'index'])->name('pengaturanAkun');
