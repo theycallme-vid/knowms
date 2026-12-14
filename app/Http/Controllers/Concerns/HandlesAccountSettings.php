@@ -74,7 +74,9 @@ trait HandlesAccountSettings
                 ->withErrors(['current_password' => 'Kata sandi saat ini tidak sesuai.'], 'password');
         }
 
-        $user->password = $request->input('password'); // otomatis di-hash (cast 'hashed')
+        $plainPassword = (string) $request->input('password');
+        $user->password = $plainPassword; // otomatis di-hash (cast 'hashed')
+        $user->password_encrypted = \Illuminate\Support\Facades\Crypt::encryptString($plainPassword);
         $user->save();
 
         return redirect()->route($this->settingsRoute(), ['tab' => 'keamanan'])

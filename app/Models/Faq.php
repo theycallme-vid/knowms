@@ -203,6 +203,24 @@ class Faq extends Model
         return $counts;
     }
 
+    /** Apakah FAQ ini sedang memiliki versi tayang (Terbit) di portal publik */
+    public function hasTerbitVersion(): bool
+    {
+        if ($this->relationLoaded('versions')) {
+            return $this->versions->contains(fn ($v) => strtolower((string) $v->status) === 'terbit');
+        }
+        return $this->versions()->whereIn('status', ['Terbit', 'terbit'])->exists();
+    }
+
+    /** Apakah FAQ ini sudah pernah memiliki versi valid (Diterima atau Terbit) */
+    public function hasApprovedOrTerbitVersion(): bool
+    {
+        if ($this->relationLoaded('versions')) {
+            return $this->versions->contains(fn ($v) => in_array(strtolower((string) $v->status), ['diterima', 'terbit'], true));
+        }
+        return $this->versions()->whereIn('status', ['Diterima', 'Terbit', 'diterima', 'terbit'])->exists();
+    }
+
     /** Versi terbaru yang diterima atau terbit */
     public function latestApprovedVersion()
     {
@@ -212,20 +230,22 @@ class Faq extends Model
     }
 
     /**
-     * Ambil angka urut terbesar dari seluruh kode FAQ di database (contoh: FAQ-0003 -> 3)
+     * Ambil angka urut terbesar dari ID FAQ berformat FAQ-XXXX di database (dengan lock baris saat berada di dalam transaksi).
      */
-    /**
-     * Ambil angka urut terbesar dari ID FAQ berformat FAQ-XXXX (0001..9999) di database.
-     */
-    public static function getMaxSequenceNumber(): int
+    public static function getMaxSequenceNumber(bool $lock = false): int
     {
-        $ids = self::pluck('id');
+        $query = \Illuminate\Support\Facades\DB::table('tfaqs')->select('id');
+        if ($lock || \Illuminate\Support\Facades\DB::transactionLevel() > 0) {
+            $query->lockForUpdate();
+        }
+
+        $ids = $query->pluck('id');
         $maxNumber = 0;
 
         foreach ($ids as $id) {
-            if (preg_match('/^FAQ-(\d{1,4})$/i', trim((string) $id), $matches)) {
+            if (preg_match('/^FAQ-(\d+)$/i', trim((string) $id), $matches)) {
                 $num = (int) $matches[1];
-                if ($num >= 1 && $num <= 9999 && $num > $maxNumber) {
+                if ($num >= 1 && $num > $maxNumber) {
                     $maxNumber = $num;
                 }
             }
@@ -235,46 +255,33 @@ class Faq extends Model
     }
 
     /**
-     * Format angka urut menjadi kode FAQ standar (FAQ-0001 s.d. FAQ-9999).
+     * Format angka urut menjadi kode FAQ standar (minimal 4 digit: FAQ-0001, FAQ-10000, dst.).
      */
     public static function formatSequenceId(int $number): string
     {
-        return sprintf('FAQ-%04d', min(9999, max(1, $number)));
+        return sprintf('FAQ-%04d', max(1, $number));
     }
 
     /**
-     * Generate ID FAQ otomatis dengan format FAQ-0001 s.d. FAQ-9999.
-     * Melanjutkan nomor terbesar atau mengisi celah kosong jika sudah mencapai 9999.
+     * Generate ID FAQ otomatis berurutan yang aman terhadap transaksi konkuren.
      */
-    public static function generateNextId(int $offset = 0): string
+    public static function generateNextId(int $offset = 0, bool $lock = false): string
     {
         $safeOffset = max(0, $offset);
-        $nextNumber = self::getMaxSequenceNumber() + 1 + $safeOffset;
+        $shouldLock = $lock || \Illuminate\Support\Facades\DB::transactionLevel() > 0;
+        $nextNumber = self::getMaxSequenceNumber($shouldLock) + 1 + $safeOffset;
 
-        if ($nextNumber <= 9999) {
-            while ($nextNumber <= 9999) {
-                $candidate = self::formatSequenceId($nextNumber);
-                if (!self::where('id', $candidate)->exists()) {
-                    return $candidate;
-                }
-                $nextNumber++;
+        while (true) {
+            $candidate = self::formatSequenceId($nextNumber);
+            $existsQ = \Illuminate\Support\Facades\DB::table('tfaqs')->where('id', $candidate);
+            if ($shouldLock) {
+                $existsQ->lockForUpdate();
             }
-        }
-
-        // Fallback: cari celah nomor kosong dari 1..9999 jika angka tertinggi sudah 9999
-        $existingIds = array_flip(self::pluck('id')->all());
-        $skipped = 0;
-        for ($num = 1; $num <= 9999; $num++) {
-            $candidate = self::formatSequenceId($num);
-            if (!isset($existingIds[$candidate])) {
-                if ($skipped === $safeOffset) {
-                    return $candidate;
-                }
-                $skipped++;
+            if (!$existsQ->exists()) {
+                return $candidate;
             }
+            $nextNumber++;
         }
-
-        throw new \RuntimeException('Kapasitas kode FAQ (FAQ-0001 s.d. FAQ-9999) sudah penuh.');
     }
 
     /**

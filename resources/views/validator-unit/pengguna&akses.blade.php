@@ -245,13 +245,11 @@
                                     $isCurrentAdmin = ($u->id == $currentAdminId);
                                     $createdAtJkt = isset($u->created_at) ? \Carbon\Carbon::parse($u->created_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H.i') . ' WIB' : '-';
                                     $updatedAtJkt = isset($u->updated_at) ? \Carbon\Carbon::parse($u->updated_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H.i') . ' WIB' : $createdAtJkt;
-                                    $viewablePass = method_exists($u, 'getViewablePassword') ? $u->getViewablePassword() : '';
                                 @endphp
                                 <tr class="user-row"
                                     data-id="{{ $u->id }}"
                                     data-nama="{{ $u->nama }}"
                                     data-email="{{ $u->email }}"
-                                    data-password="{{ $viewablePass }}"
                                     data-npk="{{ $u->npk ?? '' }}"
                                     data-role-id="{{ $u->tRoles_id }}"
                                     data-role-name="{{ $roleName }}"
@@ -619,20 +617,6 @@
 
                     <div class="row g-0 align-items-center" style="padding: 0.8rem 1.25rem; border-bottom: 1px solid #E2E8F0;">
                         <div class="col-12 col-sm-4 fs-12 fw-semibold text-dark d-flex align-items-center gap-2 mb-1 mb-sm-0">
-                            <i class="bi bi-key text-dark"></i><span>Password</span>
-                        </div>
-                        <div class="col-12 col-sm-8">
-                            <div class="input-group input-group-sm">
-                                <input type="password" class="form-control bg-white text-dark font-monospace border-secondary-subtle" id="view_user_password" value="••••••••" readonly>
-                                <button class="btn btn-outline-secondary bg-white text-dark" type="button" onclick="toggleViewUserPassword(this)" title="Tampilkan / Sembunyikan">
-                                    <i class="bi bi-eye"></i>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="row g-0 align-items-center" style="padding: 0.8rem 1.25rem; border-bottom: 1px solid #E2E8F0;">
-                        <div class="col-12 col-sm-4 fs-12 fw-semibold text-dark d-flex align-items-center gap-2 mb-1 mb-sm-0">
                             <i class="bi bi-card-text text-dark"></i><span>NPK / ID Staf</span>
                         </div>
                         <div class="col-12 col-sm-8 fs-13 fw-semibold font-monospace text-dark" id="view_user_npk">-</div>
@@ -995,14 +979,11 @@
         new bootstrap.Modal(document.getElementById('modalEditPengguna')).show();
     }
 
-    let currentViewUserPlainPassword = '';
-
     function openViewUserModal(button) {
         const row = button.closest('tr');
         const id = parseInt(row.getAttribute('data-id'), 10);
         const nama = row.getAttribute('data-nama') || '-';
         const email = row.getAttribute('data-email') || '-';
-        currentViewUserPlainPassword = row.getAttribute('data-password') || '';
         const npk = row.getAttribute('data-npk') || '-';
         const roleId = parseInt(row.getAttribute('data-role-id'), 10);
         const roleName = row.getAttribute('data-role-name') || '-';
@@ -1018,17 +999,6 @@
         document.getElementById('view_user_unit').innerText = unitName;
         document.getElementById('view_user_created').innerText = createdAt;
         document.getElementById('view_user_updated').innerText = updatedAt;
-
-        const passEl = document.getElementById('view_user_password');
-        if (passEl) {
-            passEl.type = 'password';
-            passEl.value = currentViewUserPlainPassword ? '••••••••' : '••••••••';
-            const eyeIcon = passEl.nextElementSibling?.querySelector('i');
-            if (eyeIcon) {
-                eyeIcon.classList.remove('bi-eye-slash');
-                eyeIcon.classList.add('bi-eye');
-            }
-        }
 
         document.getElementById('view_user_role').innerHTML =
             `<span class="badge-role ${roleId === 1 ? 'badge-role-superadmin' : (roleId === 2 ? 'badge-role-dataentry' : 'badge-role-validator')}">${roleName}</span>`;
@@ -1063,21 +1033,6 @@
         deleteBtn.disabled = (isCurrent || isLastSuperAdmin);
 
         new bootstrap.Modal(document.getElementById('modalLihatPengguna')).show();
-    }
-
-    function toggleViewUserPassword(btn) {
-        const input = document.getElementById('view_user_password');
-        const icon = btn.querySelector('i');
-        if (!input) return;
-        if (input.type === 'password') {
-            input.type = 'text';
-            input.value = currentViewUserPlainPassword || 'Belum tersimpan (ubah sandi untuk melihat)';
-            icon?.classList.replace('bi-eye', 'bi-eye-slash');
-        } else {
-            input.type = 'password';
-            input.value = '••••••••';
-            icon?.classList.replace('bi-eye-slash', 'bi-eye');
-        }
     }
 
     function confirmDeleteUser(event) {

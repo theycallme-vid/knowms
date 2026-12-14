@@ -22,6 +22,13 @@ class RoleMiddleware
             abort(403, 'Akun Anda tidak aktif atau Anda belum login.');
         }
 
+        // Pastikan unit / fakultas staf tidak sedang dinonaktifkan (kecuali Super Admin)
+        $user->loadMissing('direktorat');
+        if (!$user->isAdmin() && $user->direktorat && !$user->direktorat->is_active) {
+            \Illuminate\Support\Facades\Auth::logout();
+            abort(403, 'Unit / Fakultas akun Anda sedang dinonaktifkan.');
+        }
+
         // Cek apakah role user ada di dalam daftar role yang diizinkan
         if (!in_array($user->getRoleName(), $roles, true)) {
             abort(403, 'Anda tidak memiliki hak akses ke halaman ini.');

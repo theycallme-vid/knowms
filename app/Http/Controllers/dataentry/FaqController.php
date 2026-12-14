@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\dataentry;
 
+use App\Http\Controllers\Concerns\HandlesFaqCatalogAndImport;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\DaftarPustaka;
@@ -21,6 +22,18 @@ use Throwable;
 
 class FaqController extends Controller
 {
+    use HandlesFaqCatalogAndImport;
+
+    protected function catalogRoutePrefix(?Request $request = null): string
+    {
+        return 'dataentry.';
+    }
+
+    protected function catalogViewPrefix(): string
+    {
+        return 'dataentry';
+    }
+
     private function targetSubmitStatus(?Faq $faq = null): string
     {
         if ($faq !== null) {
@@ -88,13 +101,13 @@ class FaqController extends Controller
             ]);
 
             if ($scope === 'publik') {
-                $query->whereLatestVersionIn(['Terbit']);
+                $query->whereHas('versions', fn ($q) => $q->where('status', 'Terbit'));
                 if ($selectedUnitId) {
                     $query->where('tDirektorat_id', $selectedUnitId);
                 }
             } else {
                 $query->where('tDirektorat_id', $ownDirId)
-                    ->whereLatestVersionIn($nonDraftStatuses);
+                    ->whereHas('versions', fn ($q) => $q->whereIn('status', $nonDraftStatuses));
             }
 
             if ($request->filled('search')) {
@@ -134,6 +147,13 @@ class FaqController extends Controller
             $faqs = $query->paginate(6)->withQueryString();
             $interactionSummary = \App\Models\LogMahasiswa::getFaqInteractionSummary($faqs->getCollection()->pluck('id')->all());
             $faqs->getCollection()->transform(function ($f) use ($interactionSummary) {
+                $latestVer = $f->latest_version;
+                if ($latestVer && !empty($latestVer->pertanyaan_draf)) {
+                    $f->pertanyaan = $latestVer->pertanyaan_draf;
+                }
+                if ($latestVer && is_array($latestVer->tags_draf) && !empty($latestVer->tags_draf)) {
+                    $f->setRelation('tags', Tag::whereIn('id', $latestVer->tags_draf)->orderBy('nama')->get());
+                }
                 $st = $interactionSummary[$f->id] ?? ['views' => 0, 'likes' => 0, 'dislikes' => 0];
                 $f->views_count    = $st['views'];
                 $f->likes_count    = $st['likes'];
@@ -270,6 +290,13 @@ class FaqController extends Controller
             $faqs = $query->paginate(6)->withQueryString();
             $interactionSummary = \App\Models\LogMahasiswa::getFaqInteractionSummary($faqs->getCollection()->pluck('id')->all());
             $faqs->getCollection()->transform(function ($f) use ($interactionSummary) {
+                $latestVer = $f->latest_version;
+                if ($latestVer && !empty($latestVer->pertanyaan_draf)) {
+                    $f->pertanyaan = $latestVer->pertanyaan_draf;
+                }
+                if ($latestVer && is_array($latestVer->tags_draf) && !empty($latestVer->tags_draf)) {
+                    $f->setRelation('tags', Tag::whereIn('id', $latestVer->tags_draf)->orderBy('nama')->get());
+                }
                 $st = $interactionSummary[$f->id] ?? ['views' => 0, 'likes' => 0, 'dislikes' => 0];
                 $f->views_count    = $st['views'];
                 $f->likes_count    = $st['likes'];
@@ -305,8 +332,18 @@ class FaqController extends Controller
             $faq = Faq::with(['versions', 'tags', 'direktorat'])->findOrFail($id);
             $this->assertDataEntryOwnership($faq);
             $latest = $faq->latest_version;
+            $currentSt = strtolower((string) ($latest?->status ?? ''));
 
-            $hasTags = $faq->tags && $faq->tags->isNotEmpty();
+            if (!$latest || !in_array($currentSt, ['draf', 'draft', 'ditolak', 'rejected'], true)) {
+                DB::rollBack();
+                $msg = "FAQ {$id} sudah berstatus " . ($latest?->status ?? '-') . ' dan tidak dapat diajukan ulang dari menu ini.';
+                if ($request->expectsJson() || $request->ajax()) {
+                    return response()->json(['success' => false, 'message' => $msg], 422);
+                }
+                return redirect()->back()->with('error', $msg);
+            }
+
+            $hasTags = ($faq->tags && $faq->tags->isNotEmpty()) || (!empty($latest->tags_draf) && is_array($latest->tags_draf));
 
             if (!$hasTags) {
                 DB::rollBack();
@@ -400,7 +437,8 @@ class FaqController extends Controller
 
             foreach ($faqs as $faq) {
                 $this->assertDataEntryOwnership($faq);
-                $hasTags = $faq->tags && $faq->tags->isNotEmpty();
+                $latestVer = $faq->latest_version;
+                $hasTags = ($faq->tags && $faq->tags->isNotEmpty()) || (!empty($latestVer?->tags_draf) && is_array($latestVer->tags_draf));
                 if (!$hasTags) {
                     $incompleteIds[] = $faq->id;
                 }

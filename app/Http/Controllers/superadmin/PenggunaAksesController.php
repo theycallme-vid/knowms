@@ -81,16 +81,16 @@ class PenggunaAksesController extends Controller
             $staleCutoffStr   = $nowJkt->copy()->subDays(180)->toDateTimeString();
 
             // 1 query SQL agregasi terindeks (memakai idx_tfaqsversion_latest_status & PK tfaqs)
-            // menggantikan full-table load seluruh FAQ, versi, tag, dan user ke RAM PHP.
+            // Jika versi terbaru masih Draf namun versi lama masih aktif Terbit, tetap dihitung sebagai Terbit.
             $aggFaqRows = DB::table('tfaqs as f')
                 ->leftJoin('tfaqsversion as fv', function ($j) {
                     $j->on('fv.tFaqs_id', '=', 'f.id')->where('fv.is_latest', 1);
                 })
                 ->selectRaw('COALESCE(f.tDirektorat_id, ?) as dir_id', [$pusatDirId])
-                ->selectRaw("LOWER(COALESCE(fv.status, 'draf')) as status_norm")
+                ->selectRaw("CASE WHEN LOWER(COALESCE(fv.status, 'draf')) = 'draf' AND EXISTS (SELECT 1 FROM tfaqsversion fv_pub WHERE fv_pub.tFaqs_id = f.id AND LOWER(fv_pub.status) = 'terbit') THEN 'terbit' ELSE LOWER(COALESCE(fv.status, 'draf')) END as status_norm")
                 ->selectRaw("CASE WHEN LOWER(COALESCE(fv.status, '')) IN ('menunggu validasi unit', 'menunggu validasi admik', 'menunggu validasi', 'submitted', 'pending') AND COALESCE(fv.updated_at, fv.created_at) <= ? THEN 1 ELSE 0 END as is_overdue", [$overdueCutoffStr])
-                ->selectRaw("CASE WHEN LOWER(COALESCE(fv.status, '')) = 'terbit' AND COALESCE(fv.updated_at, fv.created_at, f.updated_at) <= ? THEN 1 ELSE 0 END as is_stale", [$staleCutoffStr])
-                ->selectRaw("CASE WHEN LOWER(COALESCE(fv.status, '')) = 'terbit' AND COALESCE(fv.updated_at, fv.created_at, f.created_at) >= ? THEN 1 ELSE 0 END as is_terbit_month", [$monthStartStr])
+                ->selectRaw("CASE WHEN (LOWER(COALESCE(fv.status, '')) = 'terbit' OR (LOWER(COALESCE(fv.status, 'draf')) = 'draf' AND EXISTS (SELECT 1 FROM tfaqsversion fv_pub2 WHERE fv_pub2.tFaqs_id = f.id AND LOWER(fv_pub2.status) = 'terbit'))) AND COALESCE(fv.updated_at, fv.created_at, f.updated_at) <= ? THEN 1 ELSE 0 END as is_stale", [$staleCutoffStr])
+                ->selectRaw("CASE WHEN (LOWER(COALESCE(fv.status, '')) = 'terbit' OR (LOWER(COALESCE(fv.status, 'draf')) = 'draf' AND EXISTS (SELECT 1 FROM tfaqsversion fv_pub3 WHERE fv_pub3.tFaqs_id = f.id AND LOWER(fv_pub3.status) = 'terbit'))) AND COALESCE(fv.updated_at, fv.created_at, f.created_at) >= ? THEN 1 ELSE 0 END as is_terbit_month", [$monthStartStr])
                 ->selectRaw("CASE WHEN f.created_at >= ? THEN 1 ELSE 0 END as is_created_month", [$monthStartStr])
                 ->selectRaw('COUNT(*) as total')
                 ->selectRaw("MIN(CASE WHEN LOWER(COALESCE(fv.status, '')) = 'terbit' THEN COALESCE(fv.updated_at, fv.created_at, f.updated_at) END) as oldest_terbit_ts")
@@ -317,8 +317,8 @@ class PenggunaAksesController extends Controller
                 $allDirs
             );
 
-            // 1.3 Pantauan Panggilan Konsultasi Langsung (7 hari terakhir dari tvideocall)
-            $allowedCallIds = Setting::getAllowedCallUnitIds();
+            // 1.3 Pantauan Panggilan Konsultasi Langsung (7 hari terakhir dari tvideocall bila tabel masih tersedia)
+            $allowedCallIds = [$pusatDirId];
             $callTargetUnits = $allDirs
                 ->filter(fn ($d) => in_array((int) $d->id, $allowedCallIds, true))
                 ->pluck('nama')
@@ -384,10 +384,12 @@ class PenggunaAksesController extends Controller
                 : null;
 
             $publishedFaqs = DB::table('tfaqs as f')
-                ->join('tfaqsversion as fv', function ($j) {
-                    $j->on('fv.tFaqs_id', '=', 'f.id')->where('fv.is_latest', 1);
+                ->whereExists(function ($sub) {
+                    $sub->select(DB::raw(1))
+                        ->from('tfaqsversion as fv')
+                        ->whereColumn('fv.tFaqs_id', 'f.id')
+                        ->whereRaw("LOWER(COALESCE(fv.status, '')) = 'terbit'");
                 })
-                ->whereRaw("LOWER(COALESCE(fv.status, '')) = 'terbit'")
                 ->select('f.id', 'f.pertanyaan')
                 ->orderBy('f.id')
                 ->get();
@@ -1752,6 +1754,9 @@ class PenggunaAksesController extends Controller
             if ((int) $target->tRoles_id === 1) {
                 abort(403, 'Akses ditolak: Validator tidak diizinkan mengubah atau menonaktifkan akun Super Admin.');
             }
+            if ((int) $target->id !== (int) $caller->id && $target->isValidatorAdmik()) {
+                abort(403, 'Akses ditolak: Pengelolaan sesama akun Validator Direktorat Akademik hanya dapat dilakukan oleh Super Admin.');
+            }
             return;
         }
 
@@ -1794,20 +1799,19 @@ class PenggunaAksesController extends Controller
                             $sub->where('tRoles_id', 2)
                                 ->where('tDirektorat_id', $ownDirId);
                         })
-                        ->orWhere('tRoles_id', 1)
                         ->orWhere('id', $callerId);
                     })
                     ->get();
                 $roles = Role::where('id', 2)->get();
                 $direktorats = Direktorat::where('id', $ownDirId)->get();
             } elseif ($isValidatorAdmik) {
-                $users = $userQuery->get();
+                $users = $userQuery->where('tRoles_id', '!=', 1)->get();
                 $roles = Role::whereIn('id', [2, 3])->orderBy('id')->get();
-                $direktorats = Direktorat::orderByDesc('is_pusat')->orderBy('nama')->get();
+                $direktorats = Direktorat::where('is_active', true)->orderByDesc('is_pusat')->orderBy('nama')->get();
             } else {
                 $users = $userQuery->get();
                 $roles = Role::orderBy('id')->get();
-                $direktorats = Direktorat::orderByDesc('is_pusat')->orderBy('nama')->get();
+                $direktorats = Direktorat::where('is_active', true)->orderByDesc('is_pusat')->orderBy('nama')->get();
             }
         } catch (Throwable $e) {
             Log::warning('Database belum terhubung atau tabel belum siap: ' . $e->getMessage());
@@ -1899,6 +1903,15 @@ class PenggunaAksesController extends Controller
                     : Direktorat::pusatId();
             }
 
+            if ($isValidatorAdmik && $finalRoleId === 3 && $finalDirId === Direktorat::pusatId()) {
+                abort(403, 'Akses ditolak: Pembuatan akun Validator Direktorat Akademik hanya dapat dilakukan oleh Super Admin.');
+            }
+
+            $targetDir = Direktorat::find($finalDirId);
+            if ($targetDir && isset($targetDir->is_active) && !$targetDir->is_active) {
+                return redirect()->back()->withInput()->with('error', 'Unit / Fakultas yang dipilih sedang nonaktif. Aktifkan unit terlebih dahulu.');
+            }
+
             $createdUser = User::create([
                 'superId'            => $caller->id,
                 'nama'               => trim($request->nama),
@@ -1986,6 +1999,9 @@ class PenggunaAksesController extends Controller
                     if ($user->id === $caller->id && $user->tRoles_id == 1 && $newRoleId !== 1) {
                         return redirect()->back()->with('error', 'Proteksi Sistem: Anda tidak diizinkan mendegradasi peran Super Admin pada akun Anda sendiri.');
                     }
+                    if ($user->id === $caller->id && $isValidatorAdmik && $newRoleId !== 3) {
+                        return redirect()->back()->with('error', 'Proteksi Sistem: Anda tidak dapat menurunkan peran Validator Admik pada akun Anda sendiri.');
+                    }
                     if ($user->tRoles_id == 1 && $newRoleId !== 1) {
                         $adminCount = User::where('tRoles_id', 1)->where('is_active', true)->count();
                         if ($adminCount <= 1) {
@@ -1995,7 +2011,18 @@ class PenggunaAksesController extends Controller
                     $data['tRoles_id'] = $newRoleId;
                 }
                 if ($request->filled('tDirektorat_id')) {
-                    $data['tDirektorat_id'] = (int) $request->input('tDirektorat_id');
+                    $newDirId = (int) $request->input('tDirektorat_id');
+                    if ($user->id === $caller->id && $isValidatorAdmik && $newDirId !== Direktorat::pusatId()) {
+                        return redirect()->back()->with('error', 'Proteksi Sistem: Anda tidak dapat memindahkan unit akun Validator Admik Anda sendiri.');
+                    }
+                    if ($isValidatorAdmik && (($data['tRoles_id'] ?? (int) $user->tRoles_id) === 3) && $newDirId === Direktorat::pusatId() && $user->id !== $caller->id) {
+                        abort(403, 'Akses ditolak: Penunjukan Validator Direktorat Akademik hanya dapat dilakukan oleh Super Admin.');
+                    }
+                    $targetDir = Direktorat::find($newDirId);
+                    if ($targetDir && isset($targetDir->is_active) && !$targetDir->is_active) {
+                        return redirect()->back()->with('error', 'Unit / Fakultas tujuan sedang nonaktif. Aktifkan unit terlebih dahulu.');
+                    }
+                    $data['tDirektorat_id'] = $newDirId;
                 }
             }
 
@@ -2075,6 +2102,18 @@ class PenggunaAksesController extends Controller
             $currentUserId = $caller->id;
             if ($user->id == $currentUserId && $user->tRoles_id == 1 && $request->tRoles_id != 1) {
                 return redirect()->back()->with('error', 'Proteksi Sistem: Anda tidak diizinkan mendegradasi peran Super Admin pada akun Anda sendiri.');
+            }
+            if ($user->id == $currentUserId && $isValidatorAdmik && ((int) $request->tRoles_id !== 3 || ($request->filled('tDirektorat_id') && (int) $request->tDirektorat_id !== Direktorat::pusatId()))) {
+                return redirect()->back()->with('error', 'Proteksi Sistem: Anda tidak dapat menurunkan peran atau memindahkan unit akun Validator Admik Anda sendiri.');
+            }
+            if ($isValidatorAdmik && (int) $request->tRoles_id === 3 && ((int) ($request->input('tDirektorat_id') ?: $user->tDirektorat_id)) === Direktorat::pusatId() && $user->id != $currentUserId) {
+                abort(403, 'Akses ditolak: Penunjukan Validator Direktorat Akademik hanya dapat dilakukan oleh Super Admin.');
+            }
+            if ($request->filled('tDirektorat_id')) {
+                $targetDir = Direktorat::find((int) $request->tDirektorat_id);
+                if ($targetDir && isset($targetDir->is_active) && !$targetDir->is_active) {
+                    return redirect()->back()->with('error', 'Unit / Fakultas tujuan sedang nonaktif.');
+                }
             }
 
             if ($user->tRoles_id == 1 && $request->tRoles_id != 1) {

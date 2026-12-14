@@ -45,13 +45,23 @@ class AuthController extends Controller
                 ->withErrors(['email' => 'Email atau password yang Anda masukkan salah.']);
         }
 
-        // Langkah 3: Cek apakah akun masih aktif
-        if (!Auth::user()->is_active) {
+        // Langkah 3: Cek apakah akun dan unit/direktorat masih aktif
+        $loggedInUser = Auth::user();
+        $loggedInUser->loadMissing('direktorat');
+
+        if (!$loggedInUser->is_active) {
             // Logout paksa karena akun nonaktif
             Auth::logout();
             return back()
                 ->withInput($request->only('email'))
                 ->withErrors(['email' => 'Akun Anda telah dinonaktifkan. Hubungi Admin.']);
+        }
+
+        if (!$loggedInUser->isAdmin() && $loggedInUser->direktorat && !$loggedInUser->direktorat->is_active) {
+            Auth::logout();
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => 'Unit / Fakultas akun Anda sedang dinonaktifkan. Hubungi Admin.']);
         }
 
         // Langkah 4: Regenerasi session untuk keamanan (mencegah session fixation attack)

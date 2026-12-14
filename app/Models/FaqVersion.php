@@ -18,10 +18,12 @@ class FaqVersion extends Model
         'id',
         'tDaftarPustakas_id',
         'tFaqs_id',
+        'pertanyaan_draf',
         'version_number',
         'id_validator',
         'jawaban',
         'jawaban_sebelumnya',
+        'tags_draf',
         'status',
         'rejected_by_stage',
         'is_latest',
@@ -32,6 +34,7 @@ class FaqVersion extends Model
         'status'         => 'string',
         'version_number' => 'integer',
         'is_latest'      => 'boolean',
+        'tags_draf'      => 'array',
     ];
 
     protected static function booted(): void
@@ -40,11 +43,20 @@ class FaqVersion extends Model
             if (!empty($model->id)) {
                 $model->version_number = self::extractVersionNumber((string) $model->id);
             }
+            if ($model->jawaban !== null) {
+                $model->jawaban = self::sanitizeAnswerHtml((string) $model->jawaban);
+            }
+            if ($model->jawaban_sebelumnya !== null) {
+                $model->jawaban_sebelumnya = self::sanitizeAnswerHtml((string) $model->jawaban_sebelumnya);
+            }
         });
 
         static::saved(function (self $model) {
             if ($model->tFaqs_id && ($model->wasRecentlyCreated || $model->wasChanged(['id', 'tFaqs_id', 'version_number']))) {
                 self::syncLatestFlag((string) $model->tFaqs_id);
+            }
+            if (strtolower((string) $model->status) === 'terbit') {
+                $model->applyDraftMetadataToFaq();
             }
         });
 
@@ -53,6 +65,152 @@ class FaqVersion extends Model
                 self::syncLatestFlag((string) $model->tFaqs_id);
             }
         });
+    }
+
+    /**
+     * Sanitasi HTML jawaban FAQ: hanya izinkan tag format editor dasar tanpa atribut apa pun (mencegah Stored XSS).
+     */
+    public static function sanitizeAnswerHtml(?string $raw): string
+    {
+        $text = trim((string) $raw);
+        if ($text === '') {
+            return '';
+        }
+
+        if (!preg_match('/<\/?[a-z][a-z0-9]*\b[^>]*>/i', $text)) {
+            return nl2br(htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), false);
+        }
+
+        $allowedTags = ['b', 'strong', 'i', 'em', 'u', 'ol', 'ul', 'li', 'p', 'br', 'div'];
+        $removeWithContent = ['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'button', 'input', 'textarea', 'select', 'meta', 'link', 'base', 'noscript', 'template'];
+
+        $dom = new \DOMDocument('1.0', 'UTF-8');
+        $wrapped = '<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body><div id="__kms_root__">' . $text . '</div></body></html>';
+
+        $prev = libxml_use_internal_errors(true);
+        $loaded = @$dom->loadHTML($wrapped, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+        libxml_clear_errors();
+        libxml_use_internal_errors($prev);
+
+        if (!$loaded) {
+            return htmlspecialchars(strip_tags($text), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+
+        $root = $dom->getElementById('__kms_root__');
+        if (!$root) {
+            return htmlspecialchars(strip_tags($text), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+
+        $cleanNode = static function (\DOMNode $node) use (&$cleanNode, $allowedTags, $removeWithContent): void {
+            $children = [];
+            foreach ($node->childNodes as $child) {
+                $children[] = $child;
+            }
+
+            foreach ($children as $child) {
+                if ($child->nodeType === XML_ELEMENT_NODE) {
+                    $tag = strtolower($child->nodeName);
+                    if (in_array($tag, $removeWithContent, true)) {
+                        $node->removeChild($child);
+                        continue;
+                    }
+
+                    $cleanNode($child);
+
+                    if (!in_array($tag, $allowedTags, true)) {
+                        while ($child->firstChild) {
+                            $node->insertBefore($child->firstChild, $child);
+                        }
+                        $node->removeChild($child);
+                        continue;
+                    }
+
+                    if ($child->hasAttributes()) {
+                        $attrNames = [];
+                        foreach ($child->attributes as $attr) {
+                            $attrNames[] = $attr->nodeName;
+                        }
+                        foreach ($attrNames as $attrName) {
+                            $child->removeAttribute($attrName);
+                        }
+                    }
+                } elseif ($child->nodeType === XML_COMMENT_NODE) {
+                    $node->removeChild($child);
+                }
+            }
+        };
+
+        $cleanNode($root);
+
+        $output = '';
+        foreach ($root->childNodes as $child) {
+            $output .= $dom->saveHTML($child);
+        }
+
+        return trim($output);
+    }
+
+    /**
+     * Terapkan draf perubahan pertanyaan & kata kunci ke tabel induk tfaqs saat versi ini resmi Terbit (Opsi B).
+     */
+    public function applyDraftMetadataToFaq(): void
+    {
+        if (empty($this->tFaqs_id)) {
+            return;
+        }
+
+        $hasDraftQ = $this->pertanyaan_draf !== null && trim((string) $this->pertanyaan_draf) !== '';
+        $hasDraftTags = is_array($this->tags_draf);
+
+        if (!$hasDraftQ && !$hasDraftTags) {
+            return;
+        }
+
+        try {
+            $faq = Faq::find($this->tFaqs_id);
+            if ($faq) {
+                if ($hasDraftQ) {
+                    $faq->update([
+                        'pertanyaan' => trim((string) $this->pertanyaan_draf),
+                        'updated_at' => now(),
+                    ]);
+                }
+                if ($hasDraftTags) {
+                    $tagIds = array_values(array_unique(array_filter(array_map('intval', $this->tags_draf), fn ($id) => $id > 0)));
+                    if (!empty($tagIds)) {
+                        $faq->tags()->sync($tagIds);
+                    }
+                }
+            }
+
+            DB::table('tfaqsversion')
+                ->where('id', $this->id)
+                ->update([
+                    'pertanyaan_draf' => null,
+                    'tags_draf'       => null,
+                ]);
+            $this->pertanyaan_draf = null;
+            $this->tags_draf = null;
+        } catch (Throwable $e) {
+            // Abaikan bila kolom belum dimigrasikan pada test schema minimal
+        }
+    }
+
+    /**
+     * Ambil daftar nama kata kunci efektif untuk versi ini (draf kata kunci jika ada, atau fallback ke tag induk FAQ).
+     *
+     * @return string[]
+     */
+    public function getEffectiveTagNames(?Faq $faq = null): array
+    {
+        if (is_array($this->tags_draf) && !empty($this->tags_draf)) {
+            $ids = array_values(array_unique(array_filter(array_map('intval', $this->tags_draf), fn ($id) => $id > 0)));
+            if (!empty($ids)) {
+                return Tag::whereIn('id', $ids)->orderBy('nama')->pluck('nama')->values()->all();
+            }
+        }
+        $parent = $faq ?? $this->faq;
+        return $parent && $parent->tags ? $parent->tags->pluck('nama')->values()->all() : [];
     }
 
     /**
@@ -106,10 +264,10 @@ class FaqVersion extends Model
         return $this->belongsTo(User::class, 'id_validator');
     }
 
-    /** Sumber pustaka terlampir */
+    /** Sumber pustaka terlampir (ringkas tanpa memuat biner MEDIUMBLOB) */
     public function daftarPustaka()
     {
-        return $this->belongsTo(DaftarPustaka::class, 'tDaftarPustakas_id');
+        return $this->belongsTo(DaftarPustaka::class, 'tDaftarPustakas_id')->summary();
     }
 
     /** Riwayat log validasi khusus versi ini */
@@ -183,36 +341,51 @@ class FaqVersion extends Model
         $checked = true;
 
         try {
-            if (Cache::store('file')->get('kms_schema_faqversion_v3')) {
+            if (Cache::store('file')->get('kms_schema_faqversion_v4')) {
                 return;
             }
 
-            $prevAnsCol = DB::selectOne("SHOW COLUMNS FROM tfaqsversion LIKE 'jawaban_sebelumnya'");
-            if (!$prevAnsCol) {
-                DB::statement("ALTER TABLE tfaqsversion ADD COLUMN jawaban_sebelumnya TEXT NULL AFTER jawaban");
+            if (\Illuminate\Support\Facades\Schema::hasTable('tfaqsversion')) {
+                if (!\Illuminate\Support\Facades\Schema::hasColumn('tfaqsversion', 'pertanyaan_draf')) {
+                    \Illuminate\Support\Facades\Schema::table('tfaqsversion', function (\Illuminate\Database\Schema\Blueprint $table) {
+                        $table->text('pertanyaan_draf')->nullable();
+                    });
+                }
+                if (!\Illuminate\Support\Facades\Schema::hasColumn('tfaqsversion', 'tags_draf')) {
+                    \Illuminate\Support\Facades\Schema::table('tfaqsversion', function (\Illuminate\Database\Schema\Blueprint $table) {
+                        $table->text('tags_draf')->nullable();
+                    });
+                }
             }
 
-            $col = DB::selectOne("SHOW COLUMNS FROM tfaqsversion LIKE 'status'");
-            $typeStr = strtolower((string) ($col->Type ?? ''));
+            if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+                $prevAnsCol = DB::selectOne("SHOW COLUMNS FROM tfaqsversion LIKE 'jawaban_sebelumnya'");
+                if (!$prevAnsCol) {
+                    DB::statement("ALTER TABLE tfaqsversion ADD COLUMN jawaban_sebelumnya TEXT NULL AFTER jawaban");
+                }
 
-            if (!str_contains($typeStr, 'menunggu validasi unit') || !str_contains($typeStr, 'menunggu validasi admik')) {
-                DB::statement("ALTER TABLE tfaqsversion MODIFY status VARCHAR(40) NOT NULL DEFAULT 'Draf'");
-                DB::statement("UPDATE tfaqsversion SET status = 'Draf' WHERE LOWER(status) IN ('draft', 'draf')");
-                DB::statement("UPDATE tfaqsversion SET status = 'Menunggu Validasi Unit' WHERE LOWER(status) = 'menunggu validasi unit'");
-                DB::statement("UPDATE tfaqsversion SET status = 'Menunggu Validasi Admik' WHERE LOWER(status) IN ('submitted', 'pending', 'menunggu validasi', 'menunggu validasi admik')");
-                DB::statement("UPDATE tfaqsversion SET status = 'Diterima' WHERE LOWER(status) IN ('approved', 'accepted', 'disetujui', 'diterima')");
-                DB::statement("UPDATE tfaqsversion SET status = 'Ditolak' WHERE LOWER(status) IN ('rejected', 'ditolak')");
-                DB::statement("UPDATE tfaqsversion SET status = 'Terbit' WHERE LOWER(status) IN ('active', 'inactive', 'terbit', 'publish')");
-                DB::statement("UPDATE tfaqsversion SET status = 'Draf' WHERE status NOT IN ('Draf', 'Menunggu Validasi Unit', 'Menunggu Validasi Admik', 'Diterima', 'Ditolak', 'Terbit')");
-                DB::statement("ALTER TABLE tfaqsversion MODIFY status ENUM('Draf', 'Menunggu Validasi Unit', 'Menunggu Validasi Admik', 'Diterima', 'Ditolak', 'Terbit') NOT NULL DEFAULT 'Draf'");
+                $col = DB::selectOne("SHOW COLUMNS FROM tfaqsversion LIKE 'status'");
+                $typeStr = strtolower((string) ($col->Type ?? ''));
+
+                if (!str_contains($typeStr, 'menunggu validasi unit') || !str_contains($typeStr, 'menunggu validasi admik')) {
+                    DB::statement("ALTER TABLE tfaqsversion MODIFY status VARCHAR(40) NOT NULL DEFAULT 'Draf'");
+                    DB::statement("UPDATE tfaqsversion SET status = 'Draf' WHERE LOWER(status) IN ('draft', 'draf')");
+                    DB::statement("UPDATE tfaqsversion SET status = 'Menunggu Validasi Unit' WHERE LOWER(status) = 'menunggu validasi unit'");
+                    DB::statement("UPDATE tfaqsversion SET status = 'Menunggu Validasi Admik' WHERE LOWER(status) IN ('submitted', 'pending', 'menunggu validasi', 'menunggu validasi admik')");
+                    DB::statement("UPDATE tfaqsversion SET status = 'Diterima' WHERE LOWER(status) IN ('approved', 'accepted', 'disetujui', 'diterima')");
+                    DB::statement("UPDATE tfaqsversion SET status = 'Ditolak' WHERE LOWER(status) IN ('rejected', 'ditolak')");
+                    DB::statement("UPDATE tfaqsversion SET status = 'Terbit' WHERE LOWER(status) IN ('active', 'inactive', 'terbit', 'publish')");
+                    DB::statement("UPDATE tfaqsversion SET status = 'Draf' WHERE status NOT IN ('Draf', 'Menunggu Validasi Unit', 'Menunggu Validasi Admik', 'Diterima', 'Ditolak', 'Terbit')");
+                    DB::statement("ALTER TABLE tfaqsversion MODIFY status ENUM('Draf', 'Menunggu Validasi Unit', 'Menunggu Validasi Admik', 'Diterima', 'Ditolak', 'Terbit') NOT NULL DEFAULT 'Draf'");
+                }
+
+                $rejCol = DB::selectOne("SHOW COLUMNS FROM tfaqsversion LIKE 'rejected_by_stage'");
+                if (!$rejCol) {
+                    DB::statement("ALTER TABLE tfaqsversion ADD COLUMN rejected_by_stage ENUM('unit', 'admik') NULL AFTER status");
+                }
             }
 
-            $rejCol = DB::selectOne("SHOW COLUMNS FROM tfaqsversion LIKE 'rejected_by_stage'");
-            if (!$rejCol) {
-                DB::statement("ALTER TABLE tfaqsversion ADD COLUMN rejected_by_stage ENUM('unit', 'admik') NULL AFTER status");
-            }
-
-            Cache::store('file')->forever('kms_schema_faqversion_v3', true);
+            Cache::store('file')->forever('kms_schema_faqversion_v4', true);
         } catch (Throwable $e) {
             // Abaikan jika tabel belum siap
         }

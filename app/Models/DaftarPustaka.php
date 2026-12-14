@@ -10,14 +10,67 @@ class DaftarPustaka extends Model
 
     protected $fillable = [
         'judul',
+        'tDirektorat_id',
         'link',
         'upload',
     ];
+
+    /** Unit / Direktorat pembuat sumber pustaka */
+    public function direktorat()
+    {
+        return $this->belongsTo(Direktorat::class, 'tDirektorat_id');
+    }
 
     /** Versi FAQ yang menggunakan pustaka ini */
     public function faqVersions()
     {
         return $this->hasMany(FaqVersion::class, 'tDaftarPustakas_id');
+    }
+
+    /**
+     * Scope ringkas tanpa menarik isi biner MEDIUMBLOB ke memori PHP (hanya flag 1/NULL pada kolom upload).
+     */
+    public function scopeSummary($query)
+    {
+        $cols = ['tdaftarpustaka.id', 'tdaftarpustaka.link'];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasColumn('tdaftarpustaka', 'judul')) {
+                $cols[] = 'tdaftarpustaka.judul';
+            }
+            if (\Illuminate\Support\Facades\Schema::hasColumn('tdaftarpustaka', 'tDirektorat_id')) {
+                $cols[] = 'tdaftarpustaka.tDirektorat_id';
+            }
+        } catch (\Throwable $e) {
+            $cols[] = 'tdaftarpustaka.judul';
+        }
+
+        return $query->select($cols)
+            ->selectRaw('CASE WHEN tdaftarpustaka.upload IS NOT NULL AND LENGTH(tdaftarpustaka.upload) > 0 THEN 1 ELSE NULL END as upload');
+    }
+
+    /**
+     * Validator Admik & Super Admin dapat mengubah/menghapus semua sumber pustaka;
+     * staf unit hanya dapat mengubah/menghapus sumber pustaka yang dibuat oleh unitnya sendiri.
+     */
+    public function canBeModifiedBy(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+        if ($user->isAdmin() || $user->isValidatorAdmik()) {
+            return true;
+        }
+        $ownerDirId = (int) ($this->tDirektorat_id ?: Direktorat::pusatId());
+        return $ownerDirId === $user->getEffectiveDirektoratId();
+    }
+
+    public static function hasUnitColumn(): bool
+    {
+        try {
+            return \Illuminate\Support\Facades\Schema::hasColumn('tdaftarpustaka', 'tDirektorat_id');
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     /** Judul sumber pustaka yang ditampilkan pada tabel & pilihan */
@@ -77,9 +130,8 @@ class DaftarPustaka extends Model
     }
 
     /**
-     * Pastikan tabel tdaftarpustaka memiliki kolom judul, link VARCHAR(60),
-     * dan menghapus kolom type (public/private) jika masih ada di database lama.
-     * Di-cache permanen pada file store agar tidak menjalankan 3x SHOW COLUMNS di setiap request.
+     * Pastikan tabel tdaftarpustaka memiliki kolom judul, tDirektorat_id, dan link VARCHAR(500),
+     * serta menghapus kolom type lama jika masih ada.
      */
     public static function ensurePublicPrivateEnum(): void
     {
@@ -90,27 +142,41 @@ class DaftarPustaka extends Model
         $checked = true;
 
         try {
-            if (\Illuminate\Support\Facades\Cache::store('file')->get('kms_schema_daftarpustaka_v2')) {
+            if (\Illuminate\Support\Facades\Cache::store('file')->get('kms_schema_daftarpustaka_v3')) {
                 return;
             }
 
-            $judulCol = \Illuminate\Support\Facades\DB::selectOne("SHOW COLUMNS FROM tdaftarpustaka LIKE 'judul'");
-            if (!$judulCol) {
-                \Illuminate\Support\Facades\DB::statement("ALTER TABLE tdaftarpustaka ADD COLUMN judul VARCHAR(100) NULL AFTER id");
-                \Illuminate\Support\Facades\DB::statement("UPDATE tdaftarpustaka SET judul = link WHERE judul IS NULL OR judul = ''");
+            if (\Illuminate\Support\Facades\Schema::hasTable('tdaftarpustaka')) {
+                if (!\Illuminate\Support\Facades\Schema::hasColumn('tdaftarpustaka', 'judul')) {
+                    \Illuminate\Support\Facades\Schema::table('tdaftarpustaka', function (\Illuminate\Database\Schema\Blueprint $table) {
+                        $table->string('judul', 100)->nullable();
+                    });
+                    \Illuminate\Support\Facades\DB::statement("UPDATE tdaftarpustaka SET judul = link WHERE judul IS NULL OR judul = ''");
+                }
+
+                if (!\Illuminate\Support\Facades\Schema::hasColumn('tdaftarpustaka', 'tDirektorat_id')) {
+                    \Illuminate\Support\Facades\Schema::table('tdaftarpustaka', function (\Illuminate\Database\Schema\Blueprint $table) {
+                        $table->integer('tDirektorat_id')->nullable();
+                    });
+                    \Illuminate\Support\Facades\DB::table('tdaftarpustaka')->whereNull('tDirektorat_id')->update([
+                        'tDirektorat_id' => Direktorat::pusatId(),
+                    ]);
+                }
+
+                if (in_array(\Illuminate\Support\Facades\DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+                    $linkCol = \Illuminate\Support\Facades\DB::selectOne("SHOW COLUMNS FROM tdaftarpustaka LIKE 'link'");
+                    if ($linkCol && isset($linkCol->Type) && !str_contains(strtolower((string) $linkCol->Type), '500')) {
+                        \Illuminate\Support\Facades\DB::statement("ALTER TABLE tdaftarpustaka MODIFY link VARCHAR(500) NULL");
+                    }
+
+                    $col = \Illuminate\Support\Facades\DB::selectOne("SHOW COLUMNS FROM tdaftarpustaka LIKE 'type'");
+                    if ($col) {
+                        \Illuminate\Support\Facades\DB::statement("ALTER TABLE tdaftarpustaka DROP COLUMN type");
+                    }
+                }
             }
 
-            $linkCol = \Illuminate\Support\Facades\DB::selectOne("SHOW COLUMNS FROM tdaftarpustaka LIKE 'link'");
-            if ($linkCol && isset($linkCol->Type) && !str_contains(strtolower((string) $linkCol->Type), '60')) {
-                \Illuminate\Support\Facades\DB::statement("ALTER TABLE tdaftarpustaka MODIFY link VARCHAR(60) NULL");
-            }
-
-            $col = \Illuminate\Support\Facades\DB::selectOne("SHOW COLUMNS FROM tdaftarpustaka LIKE 'type'");
-            if ($col) {
-                \Illuminate\Support\Facades\DB::statement("ALTER TABLE tdaftarpustaka DROP COLUMN type");
-            }
-
-            \Illuminate\Support\Facades\Cache::store('file')->forever('kms_schema_daftarpustaka_v2', true);
+            \Illuminate\Support\Facades\Cache::store('file')->forever('kms_schema_daftarpustaka_v3', true);
         } catch (\Throwable $e) {
             // Abaikan jika tabel belum ada
         }

@@ -399,6 +399,7 @@ class FileImportParser
         }
 
         $similarityService = new FaqSimilarityService();
+        $preloadedCandidates = $similarityService->getCandidateFaqs();
         $items = [];
         $seenNormalizedInFile = [];
 
@@ -481,9 +482,10 @@ class FileImportParser
             $faqId = sprintf('FAQ-%04d', $counter++);
             $versionNum = 1;
             $versionId = $faqId . '-V1';
+            $cleanJawaban = \App\Models\FaqVersion::sanitizeAnswerHtml($jawaban);
 
-            // 2. Analisis Duplikat Identik (100%) & Kemiripan Makna terhadap DB (Active Publish / Menunggu Validasi / Draft)
-            $analysis = $similarityService->analyzeQuestion($pertanyaan, null, 30.0, $jawaban);
+            // 2. Analisis Duplikat Identik (100%) & Kemiripan Makna terhadap DB (memakai kandidat yang sudah di-preload 1x)
+            $analysis = $similarityService->analyzeQuestion($pertanyaan, null, 30.0, $cleanJawaban, $preloadedCandidates);
             $normQ = $analysis['normalized_input'] ?? '';
 
             $inFileDuplicateOf = null;
@@ -494,7 +496,7 @@ class FileImportParser
             }
 
             // Status 'ready' (Siap diajukan) jika Pertanyaan, Jawaban, dan Kata Kunci terisi (Sumber Pustaka bersifat opsional)
-            $isReady = ($pertanyaan !== '' && $jawaban !== '' && !empty($tags));
+            $isReady = ($pertanyaan !== '' && $cleanJawaban !== '' && !empty($tags));
             $hasExactMatch = (bool) ($analysis['has_exact_match'] ?? false);
             $hasExactDraftMatch = (bool) ($analysis['has_exact_draft_match'] ?? false);
 
@@ -505,7 +507,7 @@ class FileImportParser
                 'version_num'           => $versionNum,
                 'version'               => 'Versi ' . $versionNum,
                 'pertanyaan'            => $pertanyaan,
-                'jawaban'               => $jawaban,
+                'jawaban'               => $cleanJawaban,
                 'tags'                  => $tags,
                 'pustaka_judul'         => $pustakaJudul,
                 'pustaka_bagian'        => $pustakaBagian !== '' ? $pustakaBagian : ($pustakaJudul !== '' ? 'Dokumen Rujukan Resmi' : 'Opsional'),
@@ -947,12 +949,12 @@ class FileImportParser
 
             if ($rawLink === '') {
                 $issues[] = 'Tautan Sumber Pustaka kosong';
-            } elseif (mb_strlen($rawLink) > 60) {
-                $issues[] = 'Tautan melebihi 60 karakter (dipotong otomatis)';
+            } elseif (mb_strlen($rawLink) > 500) {
+                $issues[] = 'Tautan melebihi 500 karakter (dipotong otomatis)';
             }
 
             $cleanJudul = mb_substr($rawJudul, 0, 100);
-            $cleanLink  = mb_substr($rawLink, 0, 60);
+            $cleanLink  = mb_substr($rawLink, 0, 500);
             $isValid    = ($cleanJudul !== '' && $cleanLink !== '');
 
             $sources[] = [
