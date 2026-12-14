@@ -822,6 +822,5 @@
     }
 </script>
 
-@include('partials.admin-incoming-call-alert')
 </body>
 </html>
