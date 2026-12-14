@@ -106,19 +106,12 @@ class Setting extends Model
             'keterangan' => 'Bonus skor untuk topik yang relevan dengan tingkat semester mahasiswa (Maba / Praktikum / KP & MBKM).',
             'group'      => 'recommendation',
         ],
-        'alert_call_unit_ids' => [
-            'value'      => '1',
-            'label'      => 'Unit Penerima Alert Call',
-            'keterangan' => 'Daftar ID Unit/Direktorat yang ditugaskan menerima notifikasi panggilan masuk dari mahasiswa (dipisahkan koma jika lebih dari satu).',
-            'group'      => 'call_routing',
-        ],
     ];
 
     public static function clearCache(): void
     {
         try {
             Cache::store('file')->forget('kms_settings_all_int');
-            Cache::store('file')->forget('kms_allowed_call_unit_ids');
         } catch (Throwable $e) {
             // Abaikan jika cache file tidak tersedia
         }
@@ -223,54 +216,6 @@ class Setting extends Model
                 ]
             );
         }
-        self::clearCache();
-    }
-
-    /**
-     * Mengambil daftar ID unit/direktorat yang berhak menerima notifikasi panggilan masuk dari tsettings.
-     * Di-cache 5 menit pada file store agar polling alert call tidak membebani database.
-     *
-     * @return array<int>
-     */
-    public static function getAllowedCallUnitIds(): array
-    {
-        try {
-            return Cache::store('file')->remember('kms_allowed_call_unit_ids', 300, function () {
-                $raw = self::where('key', 'alert_call_unit_ids')->value('value');
-                if ($raw === null || trim((string) $raw) === '') {
-                    $raw = self::DEFAULTS['alert_call_unit_ids']['value'] ?? '1';
-                }
-
-                $ids = array_filter(array_map('intval', explode(',', (string) $raw)));
-                return !empty($ids) ? array_values(array_unique($ids)) : [1];
-            });
-        } catch (Throwable $e) {
-            return [1];
-        }
-    }
-
-    /**
-     * Menyimpan daftar ID unit yang dipilih oleh Validator ke tabel tsettings.
-     *
-     * @param array<int>|string $unitIds
-     */
-    public static function setAllowedCallUnitIds($unitIds): void
-    {
-        self::ensureDefaults();
-        if (is_array($unitIds)) {
-            $cleaned = array_filter(array_map('intval', $unitIds));
-            $val = implode(',', array_unique($cleaned));
-        } else {
-            $val = trim((string) $unitIds);
-        }
-
-        self::updateOrCreate(
-            ['key' => 'alert_call_unit_ids'],
-            [
-                'value'      => $val,
-                'keterangan' => 'Daftar ID Unit/Direktorat yang ditugaskan menerima notifikasi panggilan masuk dari mahasiswa.',
-            ]
-        );
         self::clearCache();
     }
 }
