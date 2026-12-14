@@ -56,13 +56,6 @@
                 <i class="bi bi-people"></i>
                 <span>{{ $isUnitVal ? 'Pengguna & Akses Unit' : 'Pengguna & Akses' }}</span>
             </a>
-
-            @if(!$isUnitVal)
-                <a href="{{ route('validator.pengaturanAlertCall') }}" class="nav-link-custom {{ $activeKey === 'alert-call' ? 'active' : '' }}">
-                    <i class="bi bi-bell-fill"></i>
-                    <span>Setting Alert Call</span>
-                </a>
-            @endif
         </nav>
     </div>
 
