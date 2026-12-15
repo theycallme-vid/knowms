@@ -17,12 +17,47 @@
     <!-- Bootstrap Icons -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
-
     <!-- Validator & Dashboard Shared Styles -->
     <link rel="stylesheet" href="{{ asset('css/validator/style.css') }}">
     <link rel="stylesheet" href="{{ asset('css/superadmin/style.css') }}?v={{ @filemtime(public_path('css/superadmin/style.css')) ?: 1 }}">
+
+    <style>
+        .kms-rail-card {
+            height: auto !important;
+        }
+        .kms-pipeline-track {
+            height: 9px;
+            width: 100%;
+            border-radius: 9999px;
+            background-color: #F1F5F9;
+            border: 1px solid #E2E8F0;
+            overflow: hidden;
+            display: flex;
+        }
+        .kms-pipeline-tile {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.45rem;
+            padding: 0.48rem 0.68rem;
+            border-radius: 10px;
+            border: 1px solid #EAEAE4;
+            background-color: #FAF9F5;
+            text-decoration: none;
+            color: inherit;
+            font-size: 0.75rem;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .kms-pipeline-tile:hover {
+            background-color: #FFFFFF;
+            border-color: #CBD5E1;
+            color: inherit;
+        }
+        .kms-timeline-item {
+            padding-left: 0.78rem;
+            border-left: 2.5px solid #CBD5E1;
+        }
+    </style>
 </head>
 <body>
 
@@ -51,6 +86,10 @@
                 ->take(2)
                 ->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))
                 ->implode('') ?: 'KM';
+
+            $pendingList = $pendingQueueItems ?? collect();
+            $gapsList    = $zeroResultKeywords ?? collect();
+            $defaultActionTab = ($pendingList->isNotEmpty() || $gapsList->isEmpty()) ? 'queue' : 'gaps';
         @endphp
 
         <header class="top-navbar d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -207,25 +246,49 @@
                 </div>
             </div>
 
-            <!-- Row 2: Antrean Validasi Unit Teratas + Celah Pengetahuan Mahasiswa -->
-            <div class="row g-3 g-xl-4 mb-4">
-                <!-- Left: Top 5 Antrean Validasi Unit -->
-                <div class="col-12 col-xl-7">
-                    <div class="card-custom d-flex flex-column justify-content-between">
-                        <div>
-                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                                <div>
-                                    <h2 class="fw-bold fs-15 text-dark mb-1">Antrean Validasi Unit Teratas</h2>
-                                    <div class="text-muted fs-12">Pengajuan Data Entry {{ $unitName }} yang menunggu pemeriksaan Anda</div>
-                                </div>
-                                <a href="{{ route('validator.unit.validasiFAQ') }}" class="fs-12 fw-semibold text-decoration-none no-print" style="color: var(--brand-maroon);">
-                                    Buka Antrean &rarr;
-                                </a>
+            <!-- Row 2: Command Rail 8:4 (Left Main Workspace + Right Auto-Height Status Rail) -->
+            <div class="row g-3 g-xl-4 align-items-start">
+
+                <!-- LEFT MAIN WORKSPACE (8 Columns) -->
+                <div class="col-12 col-xl-8 d-flex flex-column gap-4 min-w-0">
+
+                    <!-- Card 1: Pusat Tindakan (Antrean Validasi Unit | Celah Pencarian Mahasiswa) -->
+                    <div class="card-custom kms-rail-card">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                            <div class="explorer-view-switch" role="tablist" aria-label="Pusat tindakan Validator Unit">
+                                <button type="button"
+                                    class="kms-seg-btn {{ $defaultActionTab === 'queue' ? 'active' : '' }}"
+                                    id="actionTabQueueBtn"
+                                    role="tab"
+                                    aria-selected="{{ $defaultActionTab === 'queue' ? 'true' : 'false' }}"
+                                    onclick="setUnitActionTab('queue')">
+                                    Antrean Validasi Unit
+                                    <span class="badge rounded-pill ms-1 tabular-nums" style="background-color: {{ ($menungguUnitCount ?? 0) > 0 ? '#FEF2F2' : '#F1F5F9' }}; color: {{ ($menungguUnitCount ?? 0) > 0 ? '#DC2626' : '#475569' }}; font-size: 0.65rem; padding: 0.14rem 0.42rem;">{{ $menungguUnitCount ?? 0 }}</span>
+                                </button>
+                                <button type="button"
+                                    class="kms-seg-btn {{ $defaultActionTab === 'gaps' ? 'active' : '' }}"
+                                    id="actionTabGapsBtn"
+                                    role="tab"
+                                    aria-selected="{{ $defaultActionTab === 'gaps' ? 'true' : 'false' }}"
+                                    onclick="setUnitActionTab('gaps')">
+                                    Celah Pencarian Mahasiswa
+                                    <span class="badge rounded-pill ms-1 tabular-nums" style="background-color: {{ $gapsList->isNotEmpty() ? '#FFFBEB' : '#F1F5F9' }}; color: {{ $gapsList->isNotEmpty() ? '#B45309' : '#475569' }}; font-size: 0.65rem; padding: 0.14rem 0.42rem;">{{ $gapsList->count() }}</span>
+                                </button>
                             </div>
 
-                            @if(($pendingQueueItems ?? collect())->isNotEmpty())
+                            <a href="{{ $defaultActionTab === 'queue' ? route('validator.unit.validasiFAQ') : route('validator.unit.buatfaq') }}"
+                               id="actionHeaderLink"
+                               class="fs-12 fw-semibold text-decoration-none no-print"
+                               style="color: var(--brand-maroon);">
+                                {{ $defaultActionTab === 'queue' ? 'Buka Antrean →' : '+ Buat FAQ Baru →' }}
+                            </a>
+                        </div>
+
+                        <!-- Tab Pane 1: Antrean Validasi Unit -->
+                        <div id="actionPaneQueue" class="{{ $defaultActionTab === 'queue' ? '' : 'd-none' }}">
+                            @if($pendingList->isNotEmpty())
                                 <div class="d-flex flex-column gap-2">
-                                    @foreach($pendingQueueItems as $pq)
+                                    @foreach($pendingList as $pq)
                                         <div class="gap-row">
                                             <div class="min-w-0 flex-grow-1">
                                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
@@ -254,35 +317,33 @@
                                     @endforeach
                                 </div>
                             @else
-                                <div class="rounded-3 p-3 d-flex align-items-start gap-3" style="background-color: #FAF9F5; border: 1px dashed #CBD5E1;">
-                                    <div class="stat-icon" style="width: 38px; height: 38px; background-color: #ECFDF5; color: #059669;">
-                                        <i class="bi bi-check2-circle fs-5"></i>
-                                    </div>
-                                    <div>
-                                        <div class="fw-semibold fs-13 text-dark mb-1">Semua antrean validasi unit sudah bersih</div>
-                                        <div class="fs-12 text-muted lh-sm">
-                                            Saat ini belum ada pengajuan baru dari Data Entry {{ $unitName }} yang menunggu persetujuan tahap Unit.
+                                <div class="rounded-3 p-3 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #FAF9F5; border: 1px dashed #CBD5E1;">
+                                    <div class="d-flex align-items-start gap-3 min-w-0">
+                                        <div class="stat-icon" style="width: 38px; height: 38px; background-color: #ECFDF5; color: #059669;">
+                                            <i class="bi bi-check2-circle fs-5"></i>
+                                        </div>
+                                        <div>
+                                            <div class="fw-semibold fs-13 text-dark mb-0.5">Semua antrean validasi unit sudah bersih</div>
+                                            <div class="fs-12 text-muted lh-sm">
+                                                Saat ini tidak ada pengajuan Data Entry {{ $unitName }} yang menunggu persetujuan Anda.
+                                            </div>
                                         </div>
                                     </div>
+                                    @if($gapsList->isNotEmpty())
+                                        <button type="button" onclick="setUnitActionTab('gaps')" class="gap-action-chip no-print" style="border-color: var(--brand-maroon); color: var(--brand-maroon);">
+                                            <span>Lihat Celah Pencarian ({{ $gapsList->count() }})</span>
+                                            <i class="bi bi-arrow-right"></i>
+                                        </button>
+                                    @endif
                                 </div>
                             @endif
                         </div>
 
-                        <div class="pt-3 mt-3 border-top border-light d-flex justify-content-between align-items-center fs-11 text-muted">
-                            <span>Total antrean tahap Unit: <strong class="text-dark tabular-nums">{{ $menungguUnitCount ?? 0 }}</strong></span>
-                            <a href="{{ route('validator.unit.validasiFAQ') }}" class="fw-semibold text-decoration-none no-print" style="color: var(--brand-maroon);">Kelola Validasi &rarr;</a>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Right: Celah Pengetahuan Mahasiswa (30 Hari) -->
-                <div class="col-12 col-xl-5">
-                    <div class="card-custom d-flex flex-column justify-content-between">
-                        <div>
-                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                                <div class="min-w-0">
-                                    <h2 class="fw-bold fs-15 text-dark mb-1">Celah Pengetahuan Mahasiswa</h2>
-                                    <div class="text-muted fs-12">Pencarian tanpa hasil (30 hari) &middot; <strong class="text-dark">{{ $zeroResultScopeLabel ?? 'Lintas Kampus' }}</strong></div>
+                        <!-- Tab Pane 2: Celah Pencarian Mahasiswa (30 Hari) -->
+                        <div id="actionPaneGaps" class="{{ $defaultActionTab === 'gaps' ? '' : 'd-none' }}">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2.5 pb-2 border-bottom border-light">
+                                <div class="fs-12 text-muted">
+                                    Pencarian tanpa hasil (30 hari) &middot; <strong class="text-dark">{{ $zeroResultScopeLabel ?? 'Lintas Kampus' }}</strong>
                                 </div>
                                 <span class="exec-pill {{ ($zeroResultTotal ?? 0) > 0 ? 'exec-pill-warning' : 'exec-pill-success' }}">
                                     <i class="bi bi-radar"></i>
@@ -290,9 +351,9 @@
                                 </span>
                             </div>
 
-                            @if(($zeroResultKeywords ?? collect())->isNotEmpty())
+                            @if($gapsList->isNotEmpty())
                                 <div class="d-flex flex-column gap-2">
-                                    @foreach($zeroResultKeywords as $zg)
+                                    @foreach($gapsList as $zg)
                                         <div class="gap-row">
                                             <div class="min-w-0 flex-grow-1">
                                                 <div class="fw-semibold fs-13 text-dark text-truncate" title="{{ $zg->keyword }}">&ldquo;{{ $zg->keyword }}&rdquo;</div>
@@ -321,7 +382,7 @@
                                         <i class="bi bi-check2-circle fs-5"></i>
                                     </div>
                                     <div>
-                                        <div class="fw-semibold fs-13 text-dark mb-1">Belum ada pencarian buntu tercatat</div>
+                                        <div class="fw-semibold fs-13 text-dark mb-0.5">Belum ada pencarian buntu tercatat</div>
                                         <div class="fs-12 text-muted lh-sm">
                                             Topik yang dicari mahasiswa tanpa jawaban cocok dalam 30 hari terakhir akan tampil otomatis di sini.
                                         </div>
@@ -329,201 +390,15 @@
                                 </div>
                             @endif
                         </div>
-
-                        <div class="pt-3 mt-3 border-top border-light d-flex justify-content-between align-items-center fs-11 text-muted">
-                            <span>Total gagal temu (30 hari): <strong class="text-dark tabular-nums">{{ $zeroResultTotal ?? 0 }}</strong></span>
-                            <a href="{{ route('validator.unit.buatfaq') }}" class="fw-semibold text-decoration-none no-print" style="color: var(--brand-maroon);">Buat FAQ Baru &rarr;</a>
-                        </div>
                     </div>
-                </div>
-            </div>
 
-            <!-- Row 3: Kesehatan Pipeline & Tim Unit + Aktivitas & Progres Terbaru Unit -->
-            <div class="row g-3 g-xl-4 mb-4">
-                <!-- Left: Kesehatan & Pipeline FAQ Unit + Tim -->
-                <div class="col-12 col-lg-5">
-                    <div class="card-custom d-flex flex-column justify-content-between">
-                        <div>
-                            <h2 class="fw-bold fs-15 text-dark mb-3">Kesehatan &amp; Pipeline FAQ Unit</h2>
-
-                            <div class="health-chart-wrap mb-3">
-                                <div class="health-donut-box">
-                                    <canvas id="unitContentHealthChart"></canvas>
-                                    <div class="position-absolute top-50 start-50 translate-middle text-center" style="pointer-events: none;">
-                                        <div class="fw-bold fs-15 text-dark lh-1 tabular-nums">{{ $totalFaq ?? 0 }}</div>
-                                        <div class="fs-11 text-muted" style="font-size: 0.65rem !important;">Semua FAQ</div>
-                                    </div>
-                                </div>
-
-                                <div class="health-legend-list">
-                                    <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Terbit']) }}" class="health-legend-row text-decoration-none">
-                                        <div class="health-legend-label">
-                                            <span class="legend-dot flex-shrink-0" style="background-color: #236B64;"></span>
-                                            <span class="text-secondary">Terbit</span>
-                                        </div>
-                                        <span class="health-legend-count">{{ $terbitCount ?? 0 }}</span>
-                                    </a>
-                                    <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Diterima']) }}" class="health-legend-row text-decoration-none">
-                                        <div class="health-legend-label">
-                                            <span class="legend-dot flex-shrink-0" style="background-color: #7C3AED;"></span>
-                                            <span class="text-secondary">Diterima ADMIK</span>
-                                        </div>
-                                        <span class="health-legend-count">{{ $disetujuiCount ?? 0 }}</span>
-                                    </a>
-                                    <a href="{{ route('validator.unit.validasiFAQ') }}" class="health-legend-row text-decoration-none">
-                                        <div class="health-legend-label">
-                                            <span class="legend-dot flex-shrink-0" style="background-color: #2563EB;"></span>
-                                            <span class="text-secondary">Menunggu Unit</span>
-                                        </div>
-                                        <span class="health-legend-count">{{ $menungguUnitCount ?? 0 }}</span>
-                                    </a>
-                                    <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Menunggu Validasi Admik']) }}" class="health-legend-row text-decoration-none">
-                                        <div class="health-legend-label">
-                                            <span class="legend-dot flex-shrink-0" style="background-color: #D97706;"></span>
-                                            <span class="text-secondary">Menunggu ADMIK</span>
-                                        </div>
-                                        <span class="health-legend-count">{{ $menungguAdmikCount ?? 0 }}</span>
-                                    </a>
-                                    <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Ditolak']) }}" class="health-legend-row text-decoration-none">
-                                        <div class="health-legend-label">
-                                            <span class="legend-dot flex-shrink-0" style="background-color: #DC2626;"></span>
-                                            <span class="text-secondary">Ditolak</span>
-                                        </div>
-                                        <span class="health-legend-count">{{ $ditolakCount ?? 0 }}</span>
-                                    </a>
-                                    <div class="health-legend-row" title="Draf dikelola Data Entry unit sebelum diajukan">
-                                        <div class="health-legend-label">
-                                            <span class="legend-dot flex-shrink-0" style="background-color: #1E293B;"></span>
-                                            <span class="text-secondary">Draf (Data Entry)</span>
-                                        </div>
-                                        <span class="health-legend-count">{{ $draftCount ?? 0 }}</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Indikator Konten Usang (> 6 Bulan) -->
-                            @if(($staleFaqCount ?? 0) > 0)
-                                <div class="rounded-3 d-flex align-items-start justify-content-between gap-2 mb-3" style="background-color: #FFFBEB; border: 1px solid #FDE68A; padding: 0.7rem 0.85rem;">
-                                    <div class="d-flex align-items-start gap-2 min-w-0">
-                                        <i class="bi bi-clock-history text-warning fs-5 flex-shrink-0" style="color: #D97706 !important;"></i>
-                                        <div class="fs-11" style="color: #92400E; line-height: 1.4;">
-                                            <strong>{{ $staleFaqCount }} dari {{ $terbitCount ?? 0 }} FAQ terbit</strong> belum ditinjau &gt; 6 bulan
-                                            @if(($oldestStaleDays ?? 0) > 0)
-                                                (terlama {{ $oldestStaleDays }} hari).
-                                            @endif
-                                        </div>
-                                    </div>
-                                    <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Usang']) }}" class="gap-action-chip flex-shrink-0 no-print" style="border-color: #F59E0B; color: #92400E;">
-                                        Tinjau &rarr;
-                                    </a>
-                                </div>
-                            @else
-                                <div class="rounded-3 d-flex align-items-center gap-2 mb-3" style="background-color: #ECFDF5; border: 1px solid #D1FAE5; padding: 0.7rem 0.85rem;">
-                                    <i class="bi bi-check-circle text-success fs-5 flex-shrink-0"></i>
-                                    <div class="fs-11" style="color: #065F46; line-height: 1.4;">
-                                        Seluruh <strong>{{ $terbitCount ?? 0 }} FAQ terbit</strong> unit mutakhir (ditinjau dalam 6 bulan terakhir).
-                                    </div>
-                                </div>
-                            @endif
-                        </div>
-
-                        <!-- Ringkasan Tim Unit -->
-                        <div class="pt-2 border-top border-light no-print">
-                            <a href="{{ route('validator.unit.pengguna-akses') }}" class="quick-action-item mb-0" style="background-color: #FAF9F5; border: 1px solid #EAEAE4;">
-                                <div class="d-flex align-items-center gap-2 min-w-0">
-                                    <div class="stat-icon" style="width: 32px; height: 32px; background-color: #FCEEEF; color: #85172C;">
-                                        <i class="bi bi-people fs-6"></i>
-                                    </div>
-                                    <div class="min-w-0">
-                                        <div class="fw-bold fs-13 text-dark lh-sm text-truncate">Tim {{ $unitName }}</div>
-                                        <div class="fs-11 text-muted text-truncate tabular-nums">{{ $unitDataEntryCount ?? 0 }} Data Entry &middot; {{ $unitValidatorCount ?? 0 }} Validator Unit</div>
-                                    </div>
-                                </div>
-                                <i class="bi bi-chevron-right text-muted fs-12"></i>
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Right: Aktivitas & Progres Terbaru Unit -->
-                <div class="col-12 col-lg-7">
-                    <div class="card-custom d-flex flex-column justify-content-between">
-                        <div>
-                            <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
-                                <div>
-                                    <h2 class="fw-bold fs-15 text-dark mb-1">Aktivitas &amp; Progres Terbaru Unit</h2>
-                                    <div class="text-muted fs-12">Jejak pengajuan, persetujuan, penolakan, dan penerbitan FAQ {{ $unitName }}</div>
-                                </div>
-                                <a href="{{ route('validator.unit.daftarFAQ') }}" class="fs-12 fw-semibold text-decoration-none no-print" style="color: var(--brand-maroon);">
-                                    Daftar FAQ &rarr;
-                                </a>
-                            </div>
-
-                            @if(($recentUnitLogs ?? collect())->isNotEmpty())
-                                <div class="d-flex flex-column gap-2">
-                                    @foreach($recentUnitLogs as $log)
-                                        @php
-                                            $toneColor = match ($log['tone'] ?? 'neutral') {
-                                                'danger'  => ['bg' => '#FEF2F2', 'fg' => '#DC2626', 'bd' => '#FECACA'],
-                                                'success' => ['bg' => '#ECFDF5', 'fg' => '#059669', 'bd' => '#A7F3D0'],
-                                                'primary' => ['bg' => '#EFF6FF', 'fg' => '#1D4ED8', 'bd' => '#BFDBFE'],
-                                                'warning' => ['bg' => '#FFFBEB', 'fg' => '#B45309', 'bd' => '#FDE68A'],
-                                                'info'    => ['bg' => '#ECFEFF', 'fg' => '#0E7490', 'bd' => '#A5F3FC'],
-                                                default   => ['bg' => '#F8FAFC', 'fg' => '#475569', 'bd' => '#E2E8F0'],
-                                            };
-                                        @endphp
-                                        <div class="gap-row align-items-start">
-                                            <div class="min-w-0 flex-grow-1">
-                                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                                    <a href="{{ route('validator.unit.daftarFAQ', ['search' => $log['faq_id']]) }}" class="badge rounded-pill fw-bold text-decoration-none" style="background-color: {{ $toneColor['bg'] }}; color: {{ $toneColor['fg'] }}; border: 1px solid {{ $toneColor['bd'] }}; font-size: 0.69rem; padding: 0.22rem 0.55rem;">
-                                                        {{ $log['faq_id'] }}
-                                                    </a>
-                                                    <span class="fw-semibold fs-12 text-dark">{{ $log['label'] }}</span>
-                                                </div>
-                                                @if(!empty($log['faq_pertanyaan']))
-                                                    <div class="fs-12 text-secondary text-truncate" title="{{ $log['faq_pertanyaan'] }}">
-                                                        {{ $log['faq_pertanyaan'] }}
-                                                    </div>
-                                                @endif
-                                                @if(!empty($log['catatan']))
-                                                    <div class="fs-11 text-danger mt-0.5 text-truncate" title="{{ $log['catatan'] }}">
-                                                        <i class="bi bi-chat-left-text me-1"></i>{{ \Illuminate\Support\Str::limit($log['catatan'], 110) }}
-                                                    </div>
-                                                @endif
-                                                <div class="fs-11 text-muted mt-1">
-                                                    <span>{{ $log['actor'] }}</span> &middot; <span>{{ $log['waktu'] }}</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @else
-                                <div class="rounded-3 p-3 d-flex align-items-start gap-3" style="background-color: #FAF9F5; border: 1px dashed #CBD5E1;">
-                                    <div class="stat-icon" style="width: 38px; height: 38px; background-color: #F1F5F9; color: #64748B;">
-                                        <i class="bi bi-clock-history fs-5"></i>
-                                    </div>
-                                    <div>
-                                        <div class="fw-semibold fs-13 text-dark mb-1">Belum ada aktivitas validasi tercatat</div>
-                                        <div class="fs-12 text-muted lh-sm">
-                                            Riwayat pengajuan dari Data Entry, persetujuan Validator Unit, hingga penerbitan ADMIK akan muncul otomatis di sini.
-                                        </div>
-                                    </div>
-                                </div>
-                            @endif
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Row 4: Statistik & Umpan Balik FAQ Terbit Unit -->
-            @php
-                $faqRows = $faqInteractionRows ?? [];
-                $dislikedFaqCount = collect($faqRows)->where('dislikes', '>', 0)->count();
-                $defaultFeedbackMode = $dislikedFaqCount > 0 ? 'disliked' : 'all';
-            @endphp
-            <div class="row g-3 g-xl-4 mb-0" id="feedbackSection">
-                <div class="col-12">
-                    <div class="card-custom">
+                    <!-- Card 2: Statistik & Umpan Balik FAQ Terbit Unit -->
+                    @php
+                        $faqRows = $faqInteractionRows ?? [];
+                        $dislikedFaqCount = collect($faqRows)->where('dislikes', '>', 0)->count();
+                        $defaultFeedbackMode = $dislikedFaqCount > 0 ? 'disliked' : 'all';
+                    @endphp
+                    <div class="card-custom kms-rail-card" id="feedbackSection">
                         <div class="d-flex flex-wrap justify-content-between align-items-start align-items-md-center gap-3 mb-3">
                             <div class="min-w-0">
                                 <div class="d-flex flex-wrap align-items-center gap-2">
@@ -545,7 +420,7 @@
                                         role="tab"
                                         aria-selected="{{ $defaultFeedbackMode === 'disliked' ? 'true' : 'false' }}"
                                         onclick="setFeedbackMode('disliked')">
-                                        Perlu Perhatian (Ada Dislike)
+                                        Ada Dislike
                                         @if($dislikedFaqCount > 0)
                                             <span class="badge rounded-pill ms-1 tabular-nums" style="background-color: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; font-size: 0.65rem; padding: 0.15rem 0.42rem;">{{ $dislikedFaqCount }}</span>
                                         @endif
@@ -556,7 +431,7 @@
                                         role="tab"
                                         aria-selected="{{ $defaultFeedbackMode === 'all' ? 'true' : 'false' }}"
                                         onclick="setFeedbackMode('all')">
-                                        Semua FAQ Terbit
+                                        Semua Terbit ({{ count($faqRows) }})
                                     </button>
                                 </div>
                             </div>
@@ -566,28 +441,28 @@
                             <table class="table activity-table mb-0">
                                 <thead>
                                     <tr>
-                                        <th style="width: 115px;" aria-sort="none">
+                                        <th style="width: 105px;" aria-sort="none">
                                             <button type="button" class="faq-sort-btn" data-sort="id" onclick="sortFeedbackTable('id')">
                                                 KODE<i class="bi bi-arrow-down-up ms-1 opacity-50" data-sort-icon="id"></i>
                                             </button>
                                         </th>
                                         <th>PERTANYAAN FAQ</th>
-                                        <th class="text-center" style="width: 105px;" aria-sort="none">
+                                        <th class="text-center" style="width: 90px;" aria-sort="none">
                                             <button type="button" class="faq-sort-btn justify-content-center w-100" data-sort="views" onclick="sortFeedbackTable('views')">
                                                 VIEWS<i class="bi bi-arrow-down-up ms-1 opacity-50" data-sort-icon="views"></i>
                                             </button>
                                         </th>
-                                        <th class="text-center" style="width: 100px;" aria-sort="none">
+                                        <th class="text-center" style="width: 85px;" aria-sort="none">
                                             <button type="button" class="faq-sort-btn justify-content-center w-100" data-sort="likes" onclick="sortFeedbackTable('likes')">
                                                 LIKE<i class="bi bi-arrow-down-up ms-1 opacity-50" data-sort-icon="likes"></i>
                                             </button>
                                         </th>
-                                        <th class="text-center" style="width: 110px;" aria-sort="none">
+                                        <th class="text-center" style="width: 95px;" aria-sort="none">
                                             <button type="button" class="faq-sort-btn justify-content-center w-100" data-sort="dislikes" onclick="sortFeedbackTable('dislikes')">
                                                 DISLIKE<i class="bi bi-arrow-down-up ms-1 opacity-50" data-sort-icon="dislikes"></i>
                                             </button>
                                         </th>
-                                        <th class="text-end no-print" style="width: 155px;">AKSI</th>
+                                        <th class="text-end no-print" style="width: 115px;">AKSI</th>
                                     </tr>
                                 </thead>
                                 <tbody id="faqFeedbackTableBody">
@@ -600,6 +475,201 @@
 
                         <div class="pagination-bar no-print" id="faqFeedbackPagination"></div>
                     </div>
+
+                </div>
+
+                <!-- RIGHT STATUS RAIL (4 Columns, Auto-Height Stacked Cards) -->
+                <div class="col-12 col-xl-4 d-flex flex-column gap-4 min-w-0">
+
+                    <!-- Rail Card 1: Kesehatan Pipeline Unit + Tim -->
+                    @php
+                        $totalPipe = max(1, (int) ($totalFaq ?? 0));
+                        $pctTerbit = (int) round((($terbitCount ?? 0) / $totalPipe) * 100);
+                        $pctWait   = (int) round(((($menungguUnitCount ?? 0) + ($menungguAdmikCount ?? 0) + ($disetujuiCount ?? 0)) / $totalPipe) * 100);
+                        $pctRej    = (int) round((($ditolakCount ?? 0) / $totalPipe) * 100);
+                        $pctDraft  = max(0, 100 - $pctTerbit - $pctWait - $pctRej);
+                    @endphp
+                    <div class="card-custom kms-rail-card">
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+                            <div class="min-w-0">
+                                <h2 class="fw-bold fs-15 text-dark mb-0">Kesehatan Pipeline Unit</h2>
+                                <div class="fs-12 text-muted mt-0.5 tabular-nums">Komposisi {{ $totalFaq ?? 0 }} FAQ {{ $unitName }}</div>
+                            </div>
+                            <span class="exec-pill {{ ($staleFaqCount ?? 0) > 0 ? 'exec-pill-warning' : 'exec-pill-success' }}">
+                                {{ ($staleFaqCount ?? 0) > 0 ? ($staleFaqCount . ' usang') : 'Mutakhir' }}
+                            </span>
+                        </div>
+
+                        <!-- Stacked Progress Bar -->
+                        <div class="kms-pipeline-track mb-3" role="img" aria-label="Proporsi status FAQ unit">
+                            @if(($totalFaq ?? 0) > 0)
+                                @if($pctTerbit > 0)
+                                    <div style="width: {{ $pctTerbit }}%; background-color: #236B64;" title="Terbit: {{ $terbitCount ?? 0 }}"></div>
+                                @endif
+                                @if($pctWait > 0)
+                                    <div style="width: {{ $pctWait }}%; background-color: #2563EB;" title="Dalam Antrean: {{ ($menungguUnitCount ?? 0) + ($menungguAdmikCount ?? 0) + ($disetujuiCount ?? 0) }}"></div>
+                                @endif
+                                @if($pctRej > 0)
+                                    <div style="width: {{ $pctRej }}%; background-color: #DC2626;" title="Ditolak: {{ $ditolakCount ?? 0 }}"></div>
+                                @endif
+                                @if($pctDraft > 0)
+                                    <div style="width: {{ $pctDraft }}%; background-color: #64748B;" title="Draf Data Entry: {{ $draftCount ?? 0 }}"></div>
+                                @endif
+                            @endif
+                        </div>
+
+                        <!-- Compact 2x3 Clickable Status Grid -->
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Terbit']) }}" class="kms-pipeline-tile">
+                                    <span class="text-secondary d-inline-flex align-items-center gap-1.5 text-truncate">
+                                        <span class="legend-dot flex-shrink-0 me-0" style="background-color: #236B64;"></span>Terbit
+                                    </span>
+                                    <strong class="tabular-nums text-dark">{{ $terbitCount ?? 0 }}</strong>
+                                </a>
+                            </div>
+                            <div class="col-6">
+                                <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Diterima']) }}" class="kms-pipeline-tile">
+                                    <span class="text-secondary d-inline-flex align-items-center gap-1.5 text-truncate">
+                                        <span class="legend-dot flex-shrink-0 me-0" style="background-color: #7C3AED;"></span>Siap Terbit
+                                    </span>
+                                    <strong class="tabular-nums text-dark">{{ $disetujuiCount ?? 0 }}</strong>
+                                </a>
+                            </div>
+                            <div class="col-6">
+                                <a href="{{ route('validator.unit.validasiFAQ') }}" class="kms-pipeline-tile">
+                                    <span class="text-secondary d-inline-flex align-items-center gap-1.5 text-truncate">
+                                        <span class="legend-dot flex-shrink-0 me-0" style="background-color: #2563EB;"></span>Antre Unit
+                                    </span>
+                                    <strong class="tabular-nums text-dark">{{ $menungguUnitCount ?? 0 }}</strong>
+                                </a>
+                            </div>
+                            <div class="col-6">
+                                <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Menunggu Validasi Admik']) }}" class="kms-pipeline-tile">
+                                    <span class="text-secondary d-inline-flex align-items-center gap-1.5 text-truncate">
+                                        <span class="legend-dot flex-shrink-0 me-0" style="background-color: #D97706;"></span>Di ADMIK
+                                    </span>
+                                    <strong class="tabular-nums text-dark">{{ $menungguAdmikCount ?? 0 }}</strong>
+                                </a>
+                            </div>
+                            <div class="col-6">
+                                <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Ditolak']) }}" class="kms-pipeline-tile">
+                                    <span class="text-secondary d-inline-flex align-items-center gap-1.5 text-truncate">
+                                        <span class="legend-dot flex-shrink-0 me-0" style="background-color: #DC2626;"></span>Ditolak
+                                    </span>
+                                    <strong class="tabular-nums text-dark">{{ $ditolakCount ?? 0 }}</strong>
+                                </a>
+                            </div>
+                            <div class="col-6">
+                                <div class="kms-pipeline-tile" title="Draf dikelola Data Entry unit sebelum diajukan">
+                                    <span class="text-secondary d-inline-flex align-items-center gap-1.5 text-truncate">
+                                        <span class="legend-dot flex-shrink-0 me-0" style="background-color: #1E293B;"></span>Draf DE
+                                    </span>
+                                    <strong class="tabular-nums text-dark">{{ $draftCount ?? 0 }}</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Compact Freshness Strip -->
+                        @if(($staleFaqCount ?? 0) > 0)
+                            <div class="rounded-3 d-flex align-items-center justify-content-between gap-2 mb-3" style="background-color: #FFFBEB; border: 1px solid #FDE68A; padding: 0.6rem 0.78rem;">
+                                <div class="fs-11" style="color: #92400E; line-height: 1.35;">
+                                    <i class="bi bi-clock-history me-1"></i>
+                                    <strong>{{ $staleFaqCount }} FAQ terbit</strong> &gt; 6 bln
+                                    @if(($oldestStaleDays ?? 0) > 0)
+                                        ({{ $oldestStaleDays }} hari)
+                                    @endif
+                                </div>
+                                <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Usang']) }}" class="gap-action-chip flex-shrink-0 no-print" style="border-color: #F59E0B; color: #92400E;">
+                                    Tinjau &rarr;
+                                </a>
+                            </div>
+                        @else
+                            <div class="rounded-3 d-flex align-items-center gap-2 mb-3" style="background-color: #ECFDF5; border: 1px solid #D1FAE5; padding: 0.58rem 0.78rem;">
+                                <i class="bi bi-check-circle text-success flex-shrink-0"></i>
+                                <div class="fs-11" style="color: #065F46; line-height: 1.35;">
+                                    Seluruh <strong>{{ $terbitCount ?? 0 }} FAQ terbit</strong> ditinjau dalam 6 bulan terakhir.
+                                </div>
+                            </div>
+                        @endif
+
+                        <!-- Integrated Team Strip -->
+                        <div class="pt-2.5 border-top border-light d-flex align-items-center justify-content-between gap-2 fs-12 no-print">
+                            <div class="min-w-0 text-truncate">
+                                <span class="fw-semibold text-dark">Tim Unit:</span>
+                                <span class="text-muted tabular-nums">{{ $unitDataEntryCount ?? 0 }} Data Entry &middot; {{ $unitValidatorCount ?? 0 }} Validator</span>
+                            </div>
+                            <a href="{{ route('validator.unit.pengguna-akses') }}" class="fw-semibold text-decoration-none flex-shrink-0" style="color: var(--brand-maroon);">
+                                Kelola &rarr;
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Rail Card 2: Status Terakhir FAQ Unit (Deduplicated: 1 Status per FAQ) -->
+                    <div class="card-custom kms-rail-card">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                            <div class="min-w-0">
+                                <h2 class="fw-bold fs-15 text-dark mb-0">Status Terakhir FAQ Unit</h2>
+                                <div class="fs-12 text-muted mt-0.5">Pergerakan terbaru (1 status terakhir per FAQ)</div>
+                            </div>
+                            <a href="{{ route('validator.unit.daftarFAQ') }}" class="fs-12 fw-semibold text-decoration-none flex-shrink-0 no-print" style="color: var(--brand-maroon);">
+                                Daftar FAQ &rarr;
+                            </a>
+                        </div>
+
+                        @if(($recentUnitLogs ?? collect())->isNotEmpty())
+                            <div class="d-flex flex-column gap-3">
+                                @foreach($recentUnitLogs as $log)
+                                    @php
+                                        $toneTheme = match ($log['tone'] ?? 'neutral') {
+                                            'danger'  => ['bg' => '#FEF2F2', 'fg' => '#DC2626', 'bd' => '#FECACA', 'line' => '#DC2626'],
+                                            'success' => ['bg' => '#ECFDF5', 'fg' => '#059669', 'bd' => '#A7F3D0', 'line' => '#059669'],
+                                            'primary' => ['bg' => '#EFF6FF', 'fg' => '#1D4ED8', 'bd' => '#BFDBFE', 'line' => '#2563EB'],
+                                            'warning' => ['bg' => '#FFFBEB', 'fg' => '#B45309', 'bd' => '#FDE68A', 'line' => '#D97706'],
+                                            'info'    => ['bg' => '#ECFEFF', 'fg' => '#0E7490', 'bd' => '#A5F3FC', 'line' => '#0891B2'],
+                                            default   => ['bg' => '#F8FAFC', 'fg' => '#475569', 'bd' => '#E2E8F0', 'line' => '#94A3B8'],
+                                        };
+                                    @endphp
+                                    <div class="kms-timeline-item" style="border-left-color: {{ $toneTheme['line'] }};">
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mb-1">
+                                            <div class="d-flex flex-wrap align-items-center gap-1.5 min-w-0">
+                                                <a href="{{ route('validator.unit.daftarFAQ', ['search' => $log['faq_id']]) }}" class="badge rounded-pill fw-bold text-decoration-none" style="background-color: {{ $toneTheme['bg'] }}; color: {{ $toneTheme['fg'] }}; border: 1px solid {{ $toneTheme['bd'] }}; font-size: 0.68rem; padding: 0.2rem 0.5rem;">
+                                                    {{ $log['faq_id'] }}
+                                                </a>
+                                                <span class="fw-semibold fs-12 text-dark">{{ $log['label'] }}</span>
+                                            </div>
+                                        </div>
+
+                                        @if(!empty($log['faq_pertanyaan']))
+                                            <div class="fs-12 text-secondary text-truncate" title="{{ $log['faq_pertanyaan'] }}">
+                                                {{ $log['faq_pertanyaan'] }}
+                                            </div>
+                                        @endif
+
+                                        @if(!empty($log['catatan']))
+                                            <div class="rounded-3 mt-1.5 px-2.5 py-1.5 fs-11" style="background-color: #FEF2F2; border: 1px solid #FECACA; color: #991B1B;">
+                                                <strong>Catatan Revisi:</strong> {{ \Illuminate\Support\Str::limit($log['catatan'], 120) }}
+                                            </div>
+                                        @endif
+
+                                        <div class="fs-11 text-muted mt-1">
+                                            <span>{{ $log['actor'] }}</span> &middot; <span>{{ $log['waktu'] }}</span>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @else
+                            <div class="rounded-3 p-3 d-flex align-items-start gap-3" style="background-color: #FAF9F5; border: 1px dashed #CBD5E1;">
+                                <div class="stat-icon" style="width: 36px; height: 36px; background-color: #F1F5F9; color: #64748B;">
+                                    <i class="bi bi-clock-history fs-6"></i>
+                                </div>
+                                <div class="fs-12 text-muted lh-sm">
+                                    Belum ada pergerakan status FAQ tercatat di {{ $unitName }}.
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+
                 </div>
             </div>
         </div>
@@ -679,6 +749,30 @@
         document.getElementById('sidebarBackdrop')?.classList.toggle('d-none');
     }
 
+    const validasiQueueUrl = {{ \Illuminate\Support\Js::from(route('validator.unit.validasiFAQ')) }};
+    const buatFaqUrl       = {{ \Illuminate\Support\Js::from(route('validator.unit.buatfaq')) }};
+
+    window.setUnitActionTab = function (tab) {
+        const isQueue  = tab !== 'gaps';
+        const qBtn     = document.getElementById('actionTabQueueBtn');
+        const gBtn     = document.getElementById('actionTabGapsBtn');
+        const qPane    = document.getElementById('actionPaneQueue');
+        const gPane    = document.getElementById('actionPaneGaps');
+        const hdrLink  = document.getElementById('actionHeaderLink');
+
+        qBtn?.classList.toggle('active', isQueue);
+        gBtn?.classList.toggle('active', !isQueue);
+        qBtn?.setAttribute('aria-selected', isQueue ? 'true' : 'false');
+        gBtn?.setAttribute('aria-selected', isQueue ? 'false' : 'true');
+        qPane?.classList.toggle('d-none', !isQueue);
+        gPane?.classList.toggle('d-none', isQueue);
+
+        if (hdrLink) {
+            hdrLink.href = isQueue ? validasiQueueUrl : buatFaqUrl;
+            hdrLink.textContent = isQueue ? 'Buka Antrean →' : '+ Buat FAQ Baru →';
+        }
+    };
+
     function escUnitDashHtml(str) {
         return String(str ?? '')
             .replace(/&/g, '&amp;')
@@ -698,7 +792,7 @@
         perPage: 6
     };
 
-    function truncateText(text, maxLen = 120) {
+    function truncateText(text, maxLen = 110) {
         const s = String(text || '');
         return s.length > maxLen ? (s.slice(0, maxLen).trimEnd() + '...') : s;
     }
@@ -786,7 +880,7 @@
         tbody.innerHTML = pageItems.map(row => {
             const idEsc       = escUnitDashHtml(row.id);
             const qFull       = escUnitDashHtml(row.pertanyaan);
-            const qShort      = escUnitDashHtml(truncateText(row.pertanyaan, 120));
+            const qShort      = escUnitDashHtml(truncateText(row.pertanyaan, 110));
             const href        = `${escUnitDashHtml(faqListBaseUrl)}?search=${encodeURIComponent(row.id)}`;
             const editHref    = escUnitDashHtml(row.edit_url || '#');
             const dislikes    = Number(row.dislikes || 0);
@@ -872,57 +966,6 @@
 
     document.addEventListener('DOMContentLoaded', function () {
         renderFeedbackTable();
-
-        const donutCanvas = document.getElementById('unitContentHealthChart');
-        if (donutCanvas && typeof Chart !== 'undefined') {
-            const healthData = [
-                {{ $terbitCount ?? 0 }},
-                {{ $disetujuiCount ?? 0 }},
-                {{ $menungguUnitCount ?? 0 }},
-                {{ $menungguAdmikCount ?? 0 }},
-                {{ $ditolakCount ?? 0 }},
-                {{ $draftCount ?? 0 }}
-            ];
-            const hasHealthData = healthData.some(v => v > 0);
-            new Chart(donutCanvas.getContext('2d'), {
-                type: 'doughnut',
-                data: {
-                    labels: hasHealthData
-                        ? ['Terbit', 'Diterima ADMIK', 'Menunggu Unit', 'Menunggu ADMIK', 'Ditolak', 'Draf']
-                        : ['Belum ada data FAQ'],
-                    datasets: [{
-                        data: hasHealthData ? healthData : [1],
-                        backgroundColor: hasHealthData
-                            ? ['#236B64', '#7C3AED', '#2563EB', '#D97706', '#DC2626', '#1E293B']
-                            : ['#E2E8F0'],
-                        borderWidth: 2,
-                        borderColor: '#FFFFFF',
-                        hoverOffset: hasHealthData ? 4 : 0
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    cutout: '76%',
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            enabled: hasHealthData,
-                            backgroundColor: '#0F172A',
-                            titleFont: { size: 12, family: 'Inter' },
-                            bodyFont: { size: 12, family: 'Inter' },
-                            padding: 8,
-                            cornerRadius: 8,
-                            callbacks: {
-                                label: function (context) {
-                                    return ` ${context.label}: ${context.raw} FAQ`;
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-        }
     });
 </script>
 </body>

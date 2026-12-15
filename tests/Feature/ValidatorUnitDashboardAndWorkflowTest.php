@@ -284,7 +284,9 @@ class ValidatorUnitDashboardAndWorkflowTest extends TestCase
         Faq::create(['id' => 'FAQ-0006', 'id_dataentry' => $this->validatorFbe->id, 'tDirektorat_id' => 3, 'pertanyaan' => 'Rahasia FBE']);
         FaqVersion::create(['id' => 'FAQ-0006-V1', 'tFaqs_id' => 'FAQ-0006', 'jawaban' => '<p>FBE</p>', 'status' => 'Terbit', 'is_latest' => true]);
 
-        // Log validasi: 1 Teknik, 1 FBE
+        // Log validasi: beberapa tahap untuk FAQ-0001 (dideduplikasi menjadi 1), penolakan FAQ-0004, dan 1 log FBE
+        FaqValidasiLog::record('FAQ-0001', 'FAQ-0001-V1', 'unit', 'setujui', $this->validatorAdmik->id, 'Catatan sistem unit.');
+        FaqValidasiLog::record('FAQ-0001', 'FAQ-0001-V1', 'publikasi', 'terbit', $this->validatorAdmik->id, 'Diterbitkan ke Portal Mahasiswa.');
         FaqValidasiLog::record('FAQ-0004', 'FAQ-0004-V1', 'admik', 'tolak', $this->validatorAdmik->id, 'Lengkapi dasar hukum.');
         FaqValidasiLog::record('FAQ-0006', 'FAQ-0006-V1', 'publikasi', 'terbit', $this->validatorAdmik->id, 'FBE Terbit.');
 
@@ -299,7 +301,7 @@ class ValidatorUnitDashboardAndWorkflowTest extends TestCase
             ['jenis_interaksi' => 'dislike', 'keyword' => 'feedback-belum', 'hasil' => 0, 'waktu_pencarian' => now()->subDay(), 'tSession_id' => $sessTeknik, 'tFaqs_id' => 'FAQ-0001'],
         ]);
 
-        // 1. Dashboard Teknik
+        // 1. Dashboard Teknik: log terdeduplikasi (1 per FAQ), catatan non-penolakan tidak tampil, catatan penolakan tampil
         $this->actingAs($this->validatorTeknik)
             ->get(route('validator.unit.dashboard'))
             ->assertOk()
@@ -314,9 +316,16 @@ class ValidatorUnitDashboardAndWorkflowTest extends TestCase
             ->assertViewHas('unitValidatorCount', 2)
             ->assertViewHas('totalViewsCount', 1)
             ->assertViewHas('totalDislikesCount', 1)
+            ->assertViewHas('recentUnitLogs', fn ($logs) => $logs->count() === 2 && $logs->pluck('faq_id')->unique()->count() === 2)
+            ->assertSee('Lengkapi dasar hukum.')
+            ->assertDontSee('Catatan sistem unit.')
             ->assertSee('praktikum teknik mesin')
             ->assertDontSee('magang fbe ubaya')
             ->assertDontSee('Rahasia FBE');
+
+        // Label tahap unit mengikuti unit FAQ (Fakultas Teknik), bukan unit aktor seeder (Direktorat Akademik)
+        $unitLog = FaqValidasiLog::where('tFaqs_id', 'FAQ-0001')->where('tahap', 'unit')->firstOrFail();
+        $this->assertStringContainsString('Fakultas Teknik', $unitLog->toTimelineArray('Fakultas Teknik')['label']);
 
         // 2. Dashboard FBE ("Fakultas Bisnis & Ekonomika" cocok ke kode '13')
         $this->actingAs($this->validatorFbe)

@@ -387,18 +387,24 @@ class ValidatorFaqController extends Controller
             $unitDataEntryCount = (int) ($unitRoleCounts[2] ?? 0);
             $unitValidatorCount = (int) ($unitRoleCounts[3] ?? 0);
 
-            // 6) Aktivitas & progres terbaru unit dari log validasi FAQ
+            // 6) Aktivitas & progres terbaru unit (1 status terakhir per FAQ; catatan hanya untuk penolakan)
             if (Schema::hasTable('tfaq_validasi_log')) {
                 $recentUnitLogs = FaqValidasiLog::with(['faq', 'actor.direktorat', 'actor.role'])
                     ->whereHas('faq', fn ($q) => $q->where('tDirektorat_id', $ownDirId))
                     ->orderByDesc('created_at')
                     ->orderByDesc('id')
-                    ->limit(6)
+                    ->limit(30)
                     ->get()
+                    ->unique('tFaqs_id')
+                    ->take(5)
+                    ->values()
                     ->map(function (FaqValidasiLog $log) use ($unitName) {
                         $arr = $log->toTimelineArray($unitName);
                         $arr['faq_id'] = (string) $log->tFaqs_id;
                         $arr['faq_pertanyaan'] = (string) ($log->faq?->pertanyaan ?? '');
+                        if (($log->aksi ?? '') !== 'tolak') {
+                            $arr['catatan'] = null;
+                        }
                         return $arr;
                     });
             }

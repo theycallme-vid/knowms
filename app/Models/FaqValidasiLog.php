@@ -78,7 +78,7 @@ class FaqValidasiLog extends Model
     {
         $ts = $this->created_at?->timezone('Asia/Jakarta');
         $actorName = $this->actor?->nama ?? 'Sistem KMS';
-        $actorUnit = $this->actor?->direktorat?->nama ?? $unitName;
+        $actorUnit = $unitName ?: $this->actor?->direktorat?->nama;
         $isSuperAdmin = strtolower((string) ($this->actor?->role?->nama ?? '')) === 'super admin';
 
         $label = match ($this->tahap . ':' . $this->aksi) {
