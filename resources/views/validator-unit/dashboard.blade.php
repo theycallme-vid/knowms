@@ -384,7 +384,7 @@
                                     <div>
                                         <div class="fw-semibold fs-13 text-dark mb-0.5">Belum ada pencarian buntu tercatat</div>
                                         <div class="fs-12 text-muted lh-sm">
-                                            Topik yang dicari mahasiswa tanpa jawaban cocok dalam 30 hari terakhir akan tampil otomatis di sini.
+                                            Belum ada topik pencarian mahasiswa {{ !empty($isFacultyUnit) ? ('khusus ' . $unitName) : 'lintas kampus' }} tanpa jawaban cocok dalam 30 hari terakhir.
                                         </div>
                                     </div>
                                 </div>

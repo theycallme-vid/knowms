@@ -16,11 +16,13 @@ use Tests\TestCase;
 
 class ValidatorUnitDashboardAndWorkflowTest extends TestCase
 {
+    private User $superAdmin;
     private User $validatorAdmik;
     private User $validatorTeknik;
     private User $validatorTeknikPeer;
     private User $dataEntryTeknik;
     private User $validatorFbe;
+    private User $validatorFarmasi;
     private User $validatorKeuangan;
 
     protected function setUp(): void
@@ -195,12 +197,19 @@ class ValidatorUnitDashboardAndWorkflowTest extends TestCase
             ['id' => 2, 'nama' => 'Fakultas Teknik', 'is_pusat' => 0, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()],
             ['id' => 3, 'nama' => 'Fakultas Bisnis & Ekonomika', 'is_pusat' => 0, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()],
             ['id' => 4, 'nama' => 'Direktorat Keuangan', 'is_pusat' => 0, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()],
+            ['id' => 5, 'nama' => 'Fakultas Farmasi', 'is_pusat' => 0, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()],
         ]);
 
         DB::table('troles')->insert([
             ['id' => 1, 'nama' => 'Super Admin', 'created_at' => now(), 'updated_at' => now()],
             ['id' => 2, 'nama' => 'Data Entry', 'created_at' => now(), 'updated_at' => now()],
             ['id' => 3, 'nama' => 'Validator', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $this->superAdmin = User::create([
+            'nama' => 'Super Admin', 'email' => 'admin@ubaya.ac.id',
+            'password' => 'secret123', 'password_encrypted' => Crypt::encryptString('secret123'),
+            'tRoles_id' => 1, 'tDirektorat_id' => 1, 'is_active' => true,
         ]);
 
         $this->validatorAdmik = User::create([
@@ -227,6 +236,11 @@ class ValidatorUnitDashboardAndWorkflowTest extends TestCase
             'nama' => 'Validator FBE', 'email' => 'valfbe@ubaya.ac.id',
             'password' => 'secret123', 'password_encrypted' => Crypt::encryptString('secret123'),
             'tRoles_id' => 3, 'tDirektorat_id' => 3, 'is_active' => true,
+        ]);
+        $this->validatorFarmasi = User::create([
+            'nama' => 'Validator Farmasi', 'email' => 'valff@ubaya.ac.id',
+            'password' => 'secret123', 'password_encrypted' => Crypt::encryptString('secret123'),
+            'tRoles_id' => 3, 'tDirektorat_id' => 5, 'is_active' => true,
         ]);
         $this->validatorKeuangan = User::create([
             'nama' => 'Validator Keuangan', 'email' => 'valkeu@ubaya.ac.id',
@@ -334,13 +348,36 @@ class ValidatorUnitDashboardAndWorkflowTest extends TestCase
             ->assertSee('magang fbe ubaya')
             ->assertDontSee('praktikum teknik mesin');
 
-        // 3. Dashboard Non-Fakultas (Direktorat Keuangan) -> fallback lintas kampus
+        // 3. Fakultas tanpa pencarian buntu (Farmasi) TIDAK boleh bocor pencarian fakultas lain
+        $this->actingAs($this->validatorFarmasi)
+            ->get(route('validator.unit.dashboard'))
+            ->assertOk()
+            ->assertViewHas('zeroResultTotal', 0)
+            ->assertDontSee('praktikum teknik mesin')
+            ->assertDontSee('magang fbe ubaya');
+
+        // 4. Dashboard Non-Fakultas (Direktorat Keuangan) -> lintas kampus
         $this->actingAs($this->validatorKeuangan)
             ->get(route('validator.unit.dashboard'))
             ->assertOk()
             ->assertViewHas('isFacultyUnit', false)
             ->assertSee('Mahasiswa Lintas Kampus')
             ->assertSee('praktikum teknik mesin');
+
+        // 5. Super Admin dapat memfilter Celah Pengetahuan Mahasiswa berdasarkan unit/fakultas
+        $this->actingAs($this->superAdmin)
+            ->get(route('superadmin.dashboard', ['gap_unit' => '16']))
+            ->assertOk()
+            ->assertViewHas('selectedGapUnit', '16')
+            ->assertViewHas('zeroResultCardTotal', 1)
+            ->assertViewHas('zeroResultKeywords', fn ($kws) => $kws->count() === 1 && $kws->first()->keyword === 'praktikum teknik mesin');
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('superadmin.dashboard', ['gap_unit' => '11']))
+            ->assertOk()
+            ->assertViewHas('selectedGapUnit', '11')
+            ->assertViewHas('zeroResultCardTotal', 0)
+            ->assertViewHas('zeroResultKeywords', fn ($kws) => $kws->isEmpty());
     }
 
     public function test_validator_unit_can_revise_ditolak_and_edit_menunggu_unit_inplace_with_opsi_b_and_guards(): void

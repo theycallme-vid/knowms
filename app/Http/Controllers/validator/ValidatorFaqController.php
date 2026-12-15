@@ -317,12 +317,7 @@ class ValidatorFaqController extends Controller
 
                 if ($isFacultyUnit) {
                     [$zeroResultKeywords, $zeroResultTotal] = $buildZeroKeywords($fetchZeroRows($facultyCode));
-                    if ($zeroResultKeywords->isNotEmpty()) {
-                        $zeroResultScopeLabel = 'Mahasiswa ' . $unitName;
-                    } else {
-                        [$zeroResultKeywords, $zeroResultTotal] = $buildZeroKeywords($fetchZeroRows(null));
-                        $zeroResultScopeLabel = 'Lintas Kampus (belum ada pencarian buntu khusus ' . $unitName . ')';
-                    }
+                    $zeroResultScopeLabel = 'Mahasiswa ' . $unitName;
                 } else {
                     [$zeroResultKeywords, $zeroResultTotal] = $buildZeroKeywords($fetchZeroRows(null));
                     $zeroResultScopeLabel = 'Mahasiswa Lintas Kampus';
