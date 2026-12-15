@@ -241,8 +241,8 @@ class PenggunaAksesController extends Controller
                     ->whereNull('tlogmahasiswa.tFaqs_id')
                     ->where('tlogmahasiswa.hasil', 0)
                     ->where('tlogmahasiswa.waktu_pencarian', '>=', $logWindowStart)
-                    ->selectRaw("LOWER(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_lower")
-                    ->selectRaw("MIN(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_sample")
+                    ->selectRaw("LOWER(TRIM(SUBSTR(COALESCE(tlogmahasiswa.keyword, ''), 1, 120))) as kw_lower")
+                    ->selectRaw("MIN(TRIM(SUBSTR(COALESCE(tlogmahasiswa.keyword, ''), 1, 120))) as kw_sample")
                     ->selectRaw('tsession.kode_fakultas as kode_fakultas')
                     ->selectRaw('COUNT(*) as cnt')
                     ->selectRaw('MAX(tlogmahasiswa.waktu_pencarian) as last_at')
@@ -658,8 +658,8 @@ class PenggunaAksesController extends Controller
                     // Agregasi langsung di SQL tanpa batas 3.000 baris agar 6 Bulan / Semua Waktu tetap akurat
                     $aggTopicRows = $q
                         ->selectRaw('tlogmahasiswa.jenis_interaksi, tlogmahasiswa.hasil, tlogmahasiswa.tFaqs_id, tsession.kode_fakultas')
-                        ->selectRaw("LOWER(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_lower")
-                        ->selectRaw("MIN(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_sample")
+                        ->selectRaw("LOWER(TRIM(SUBSTR(COALESCE(tlogmahasiswa.keyword, ''), 1, 120))) as kw_lower")
+                        ->selectRaw("MIN(TRIM(SUBSTR(COALESCE(tlogmahasiswa.keyword, ''), 1, 120))) as kw_sample")
                         ->selectRaw('COUNT(*) as cnt')
                         ->groupBy('tlogmahasiswa.jenis_interaksi', 'tlogmahasiswa.hasil', 'tlogmahasiswa.tFaqs_id', 'tsession.kode_fakultas', 'kw_lower')
                         ->get();
@@ -790,7 +790,7 @@ class PenggunaAksesController extends Controller
 
                     // 1 query SQL gabungan menggantikan 2 query JOIN identik
                     $facRows = $q
-                        ->selectRaw("CASE WHEN tsession.kode_fakultas IS NULL OR TRIM(tsession.kode_fakultas) = '' OR UPPER(TRIM(tsession.kode_fakultas)) = 'GUEST' THEN 'GUEST' ELSE LEFT(TRIM(tsession.kode_fakultas), 2) END as fac_code")
+                        ->selectRaw("CASE WHEN tsession.kode_fakultas IS NULL OR TRIM(tsession.kode_fakultas) = '' OR UPPER(TRIM(tsession.kode_fakultas)) = 'GUEST' THEN 'GUEST' ELSE SUBSTR(TRIM(tsession.kode_fakultas), 1, 2) END as fac_code")
                         ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(tlogmahasiswa.jenis_interaksi, '')) = 'zero_result' OR (COALESCE(tlogmahasiswa.jenis_interaksi, '') = '' AND COALESCE(tlogmahasiswa.hasil, 1) = 0) THEN 1 ELSE 0 END) as unanswered_cnt")
                         ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(tlogmahasiswa.jenis_interaksi, '')) = 'zero_result' OR (COALESCE(tlogmahasiswa.jenis_interaksi, '') = '' AND COALESCE(tlogmahasiswa.hasil, 1) = 0) THEN 0 ELSE 1 END) as answered_cnt")
                         ->selectRaw('COUNT(DISTINCT tlogmahasiswa.tSession_id) as sess_cnt')

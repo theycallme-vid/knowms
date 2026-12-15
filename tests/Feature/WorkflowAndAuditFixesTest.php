@@ -1,0 +1,567 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\DaftarPustaka;
+use App\Models\Faq;
+use App\Models\FaqVersion;
+use App\Models\Tag;
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class WorkflowAndAuditFixesTest extends TestCase
+{
+    private User $superAdmin;
+    private User $validatorAdmik;
+    private User $validatorUnit;
+    private User $dataEntryUnit;
+    private User $dataEntryPusat;
+    private User $inactiveUnitDe;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::store('file')->forget('kms_schema_faqversion_v4');
+        Cache::store('file')->forget('kms_schema_daftarpustaka_v3');
+        Cache::store('file')->forget('kms_schema_ttag_unit_v1');
+        Cache::store('file')->forget('kms_schema_tusers_avatar_v1');
+        Cache::store('file')->forget('kms_faq_interaction_summary_all');
+
+        $this->createFullSchema();
+        $this->seedUsersAndUnits();
+    }
+
+    private function createFullSchema(): void
+    {
+        $tables = [
+            'tactivity_logs',
+            'tfaq_validasi_log',
+            'tlogmahasiswa',
+            'tsession',
+            'tsettings',
+            'tdetail_faqs',
+            'tfaqsversion',
+            'tdaftarpustaka',
+            'ttag',
+            'tfaqs',
+            'tusers',
+            'troles',
+            'tdirektorat',
+        ];
+        foreach ($tables as $tbl) {
+            Schema::dropIfExists($tbl);
+        }
+
+        Schema::create('tdirektorat', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('nama', 100);
+            $table->boolean('is_pusat')->default(false);
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
+        Schema::create('troles', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('nama', 50);
+            $table->timestamps();
+        });
+
+        Schema::create('tusers', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('superId')->nullable();
+            $table->string('nama', 100);
+            $table->string('email', 100)->unique();
+            $table->string('avatar', 255)->nullable();
+            $table->string('password');
+            $table->text('password_encrypted')->nullable();
+            $table->string('npk', 30)->nullable();
+            $table->integer('tRoles_id')->default(2);
+            $table->integer('tDirektorat_id')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
+        Schema::create('tfaqs', function (Blueprint $table) {
+            $table->string('id', 20)->primary();
+            $table->integer('id_dataentry')->default(1);
+            $table->integer('tDirektorat_id')->nullable();
+            $table->integer('id_riwayat_import')->nullable();
+            $table->text('pertanyaan');
+            $table->timestamps();
+        });
+
+        Schema::create('ttag', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('nama', 100);
+            $table->integer('tDirektorat_id')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('tdetail_faqs', function (Blueprint $table) {
+            $table->string('tFaqs_id', 20);
+            $table->integer('tTag_id');
+        });
+
+        Schema::create('tdaftarpustaka', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('judul', 100)->nullable();
+            $table->integer('tDirektorat_id')->nullable();
+            $table->string('link', 500)->nullable();
+            $table->binary('upload')->nullable();
+            $table->string('jenis', 20)->default('Public');
+            $table->timestamps();
+        });
+
+        Schema::create('tfaqsversion', function (Blueprint $table) {
+            $table->string('id', 20)->primary();
+            $table->integer('tDaftarPustakas_id')->nullable();
+            $table->string('tFaqs_id', 20);
+            $table->text('pertanyaan_draf')->nullable();
+            $table->unsignedSmallInteger('version_number')->default(1);
+            $table->integer('id_validator')->nullable();
+            $table->text('jawaban');
+            $table->text('jawaban_sebelumnya')->nullable();
+            $table->text('tags_draf')->nullable();
+            $table->string('status', 40)->default('Draf');
+            $table->string('rejected_by_stage', 20)->nullable();
+            $table->boolean('is_latest')->default(true);
+            $table->text('catatan')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('tfaq_validasi_log', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->string('tFaqs_id', 20);
+            $table->string('tFaqsVersion_id', 30);
+            $table->string('tahap', 30);
+            $table->string('aksi', 30);
+            $table->integer('id_actor')->nullable();
+            $table->text('catatan')->nullable();
+            $table->timestamp('created_at')->nullable();
+        });
+
+        Schema::create('tactivity_logs', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->integer('id_actor')->nullable();
+            $table->string('actor_nama', 100)->default('Sistem');
+            $table->string('actor_role', 50)->default('Sistem');
+            $table->string('modul', 30);
+            $table->string('aksi', 40);
+            $table->string('aktivitas', 120);
+            $table->string('target_type', 40)->nullable();
+            $table->string('target_id', 50)->nullable();
+            $table->text('detail')->nullable();
+            $table->string('status_label', 60)->nullable();
+            $table->string('badge_tone', 20)->default('neutral');
+            $table->timestamp('created_at')->nullable();
+        });
+
+        Schema::create('tsession', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('kode_fakultas', 100)->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create('tlogmahasiswa', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('jenis_interaksi', 20)->nullable();
+            $table->text('keyword')->nullable();
+            $table->integer('hasil')->default(1);
+            $table->dateTime('waktu_pencarian')->nullable();
+            $table->integer('tSession_id')->nullable();
+            $table->string('tFaqs_id', 20)->nullable();
+        });
+
+        Schema::create('tsettings', function (Blueprint $table) {
+            $table->id();
+            $table->string('key', 100)->unique();
+            $table->string('value', 255);
+            $table->string('keterangan', 255)->nullable();
+            $table->timestamps();
+        });
+    }
+
+    private function seedUsersAndUnits(): void
+    {
+        DB::table('tdirektorat')->insert([
+            ['id' => 1, 'nama' => 'Direktorat Akademik', 'is_pusat' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()],
+            ['id' => 2, 'nama' => 'Fakultas Teknik', 'is_pusat' => 0, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()],
+            ['id' => 3, 'nama' => 'Unit Nonaktif', 'is_pusat' => 0, 'is_active' => 0, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        DB::table('troles')->insert([
+            ['id' => 1, 'nama' => 'Super Admin', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => 2, 'nama' => 'Data Entry', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => 3, 'nama' => 'Validator', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $this->superAdmin = User::create([
+            'nama' => 'Super Admin', 'email' => 'admin@ubaya.ac.id',
+            'password' => 'secret123', 'password_encrypted' => Crypt::encryptString('secret123'),
+            'tRoles_id' => 1, 'tDirektorat_id' => 1, 'is_active' => true,
+        ]);
+        $this->validatorAdmik = User::create([
+            'nama' => 'Validator Admik', 'email' => 'valadmik@ubaya.ac.id',
+            'password' => 'secret123', 'password_encrypted' => Crypt::encryptString('secret123'),
+            'tRoles_id' => 3, 'tDirektorat_id' => 1, 'is_active' => true,
+        ]);
+        $this->validatorUnit = User::create([
+            'nama' => 'Validator Teknik', 'email' => 'valft@ubaya.ac.id',
+            'password' => 'secret123', 'password_encrypted' => Crypt::encryptString('secret123'),
+            'tRoles_id' => 3, 'tDirektorat_id' => 2, 'is_active' => true,
+        ]);
+        $this->dataEntryUnit = User::create([
+            'nama' => 'Data Entry Teknik', 'email' => 'deft@ubaya.ac.id',
+            'password' => 'secret123', 'password_encrypted' => Crypt::encryptString('secret123'),
+            'tRoles_id' => 2, 'tDirektorat_id' => 2, 'is_active' => true,
+        ]);
+        $this->dataEntryPusat = User::create([
+            'nama' => 'Data Entry Pusat', 'email' => 'depusat@ubaya.ac.id',
+            'password' => 'secret123', 'password_encrypted' => Crypt::encryptString('secret123'),
+            'tRoles_id' => 2, 'tDirektorat_id' => 1, 'is_active' => true,
+        ]);
+        $this->inactiveUnitDe = User::create([
+            'nama' => 'DE Unit Mati', 'email' => 'demati@ubaya.ac.id',
+            'password' => 'secret123', 'password_encrypted' => Crypt::encryptString('secret123'),
+            'tRoles_id' => 2, 'tDirektorat_id' => 3, 'is_active' => true,
+        ]);
+    }
+
+    public function test_superadmin_dashboard_loads_and_counts_faq_with_terbit_v1_and_draf_v2(): void
+    {
+        Faq::create(['id' => 'FAQ-0001', 'id_dataentry' => $this->dataEntryUnit->id, 'tDirektorat_id' => 2, 'pertanyaan' => 'Pertanyaan live V1']);
+        FaqVersion::create([
+            'id' => 'FAQ-0001-V1', 'tFaqs_id' => 'FAQ-0001', 'jawaban' => '<p>Jawaban V1</p>', 'status' => 'Terbit', 'is_latest' => false,
+        ]);
+        FaqVersion::create([
+            'id' => 'FAQ-0001-V2', 'tFaqs_id' => 'FAQ-0001', 'jawaban' => '<p>Draf V2</p>', 'status' => 'Draf', 'is_latest' => true,
+        ]);
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('superadmin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('terbitCount', 1);
+    }
+
+    public function test_password_visibility_restricted_to_superadmin_and_password_update_syncs_encrypted(): void
+    {
+        $target = $this->dataEntryUnit;
+
+        $this->actingAs($this->superAdmin);
+        $this->assertSame('secret123', $target->fresh()->getViewablePassword());
+
+        foreach ([$this->validatorAdmik, $this->validatorUnit, $this->dataEntryPusat] as $nonAdmin) {
+            $this->actingAs($nonAdmin);
+            $this->assertSame('', $target->fresh()->getViewablePassword());
+        }
+
+        $this->actingAs($target)
+            ->post(route('dataentry.pengaturanAkun.password'), [
+                'current_password'      => 'secret123',
+                'password'              => 'newpass999',
+                'password_confirmation' => 'newpass999',
+            ])
+            ->assertRedirect(route('dataentry.pengaturanAkun', ['tab' => 'keamanan']));
+
+        $this->actingAs($this->superAdmin);
+        $this->assertSame('newpass999', $target->fresh()->getViewablePassword());
+    }
+
+    public function test_faq_version_sanitizes_xss_payloads_while_preserving_editor_tags(): void
+    {
+        Faq::create(['id' => 'FAQ-0001', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'Uji XSS']);
+        $ver = FaqVersion::create([
+            'id'       => 'FAQ-0001-V1',
+            'tFaqs_id' => 'FAQ-0001',
+            'jawaban'  => '<p style="color:red" onclick="alert(9)">Halo <b>Dunia</b></p><script>alert(1)</script><img src=x onerror="alert(2)"><iframe src="https://evil.test"></iframe><ul><li>Satu</li></ul>',
+            'status'   => 'Draf',
+        ]);
+
+        $this->assertStringContainsString('<p>Halo <b>Dunia</b></p>', $ver->jawaban);
+        $this->assertStringContainsString('<ul><li>Satu</li></ul>', $ver->jawaban);
+        $this->assertStringNotContainsString('<script', $ver->jawaban);
+        $this->assertStringNotContainsString('onerror', $ver->jawaban);
+        $this->assertStringNotContainsString('onclick', $ver->jawaban);
+        $this->assertStringNotContainsString('<iframe', $ver->jawaban);
+    }
+
+    public function test_opsi_b_draft_metadata_holds_question_and_tags_until_v2_terbit(): void
+    {
+        $tagLama = Tag::create(['nama' => 'Akademik', 'tDirektorat_id' => 2]);
+        $tagBaru = Tag::create(['nama' => 'Beasiswa', 'tDirektorat_id' => 2]);
+
+        $faq = Faq::create(['id' => 'FAQ-0001', 'id_dataentry' => $this->dataEntryUnit->id, 'tDirektorat_id' => 2, 'pertanyaan' => 'Pertanyaan Lama']);
+        $faq->tags()->sync([$tagLama->id]);
+        FaqVersion::create([
+            'id' => 'FAQ-0001-V1', 'tFaqs_id' => 'FAQ-0001', 'jawaban' => '<p>Jawaban V1</p>', 'status' => 'Terbit', 'is_latest' => true,
+        ]);
+
+        // Data Entry ajukan revisi V2 dengan pertanyaan & kata kunci baru
+        $this->actingAs($this->dataEntryUnit)
+            ->put(route('dataentry.faq.update', 'FAQ-0001'), [
+                'pertanyaan' => 'Pertanyaan Revisi V2',
+                'jawaban'    => '<p>Jawaban Revisi V2</p>',
+                'tags'       => 'Beasiswa',
+                'status'     => 'submitted',
+            ])
+            ->assertRedirect(route('dataentry.daftarFAQ'));
+
+        $faq->refresh();
+        $v2 = FaqVersion::findOrFail('FAQ-0001-V2');
+
+        $this->assertSame('Pertanyaan Lama', $faq->pertanyaan);
+        $this->assertSame(['Akademik'], $faq->tags()->pluck('nama')->all());
+        $this->assertSame('Pertanyaan Revisi V2', $v2->pertanyaan_draf);
+        $this->assertSame([$tagBaru->id], $v2->tags_draf);
+        $this->assertSame('Menunggu Validasi Unit', $v2->status);
+
+        // Validator Unit -> Validator Admik (status Diterima, live masih Pertanyaan Lama)
+        $this->actingAs($this->validatorUnit)
+            ->post(route('validator.unit.validasiFAQ.approve', 'FAQ-0001'))
+            ->assertRedirect();
+        $this->actingAs($this->validatorAdmik)
+            ->post(route('validator.validasiFAQ.approve', 'FAQ-0001'))
+            ->assertRedirect();
+
+        $this->assertSame('Pertanyaan Lama', $faq->fresh()->pertanyaan);
+        $this->assertSame('Diterima', $v2->fresh()->status);
+
+        // Terbitkan V2 -> Opsi B mempromosikan pertanyaan_draf & tags_draf lalu membersihkan kolom draf
+        $this->actingAs($this->validatorAdmik)
+            ->post(route('validator.validasiFAQ.publish'), [
+                'faq_ids'      => ['FAQ-0001'],
+                'publish_mode' => 'now',
+            ])
+            ->assertRedirect(route('validator.validasiFAQ'));
+
+        $faq->refresh();
+        $v2->refresh();
+
+        $this->assertSame('Terbit', $v2->status);
+        $this->assertSame('Pertanyaan Revisi V2', $faq->pertanyaan);
+        $this->assertSame(['Beasiswa'], $faq->tags()->pluck('nama')->all());
+        $this->assertNull($v2->pertanyaan_draf);
+        $this->assertNull($v2->tags_draf);
+    }
+
+    public function test_data_entry_destroy_on_faq_with_terbit_and_draf_v2_deletes_only_draf_version(): void
+    {
+        $faq = Faq::create(['id' => 'FAQ-0001', 'id_dataentry' => $this->dataEntryUnit->id, 'tDirektorat_id' => 2, 'pertanyaan' => 'Pertanyaan Hidup']);
+        FaqVersion::create(['id' => 'FAQ-0001-V1', 'tFaqs_id' => 'FAQ-0001', 'jawaban' => '<p>Live</p>', 'status' => 'Terbit', 'is_latest' => false]);
+        FaqVersion::create(['id' => 'FAQ-0001-V2', 'tFaqs_id' => 'FAQ-0001', 'pertanyaan_draf' => 'Revisi Draf', 'jawaban' => '<p>Draf V2</p>', 'status' => 'Draf', 'is_latest' => true]);
+
+        $this->actingAs($this->dataEntryUnit)
+            ->delete(route('dataentry.faq.destroy', 'FAQ-0001'))
+            ->assertRedirect(route('dataentry.daftarFAQ'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('tfaqs', ['id' => 'FAQ-0001']);
+        $this->assertDatabaseHas('tfaqsversion', ['id' => 'FAQ-0001-V1', 'status' => 'Terbit', 'is_latest' => 1]);
+        $this->assertDatabaseMissing('tfaqsversion', ['id' => 'FAQ-0001-V2']);
+    }
+
+    public function test_data_entry_submit_single_faq_rejects_already_terbit_or_waiting_validation(): void
+    {
+        $tag = Tag::create(['nama' => 'KRS', 'tDirektorat_id' => 2]);
+
+        $faqTerbit = Faq::create(['id' => 'FAQ-0001', 'id_dataentry' => $this->dataEntryUnit->id, 'tDirektorat_id' => 2, 'pertanyaan' => 'Sudah Terbit']);
+        $faqTerbit->tags()->sync([$tag->id]);
+        FaqVersion::create(['id' => 'FAQ-0001-V1', 'tFaqs_id' => 'FAQ-0001', 'jawaban' => '<p>OK</p>', 'status' => 'Terbit', 'is_latest' => true]);
+
+        $faqWait = Faq::create(['id' => 'FAQ-0002', 'id_dataentry' => $this->dataEntryUnit->id, 'tDirektorat_id' => 2, 'pertanyaan' => 'Sedang Menunggu']);
+        $faqWait->tags()->sync([$tag->id]);
+        FaqVersion::create(['id' => 'FAQ-0002-V1', 'tFaqs_id' => 'FAQ-0002', 'jawaban' => '<p>Wait</p>', 'status' => 'Menunggu Validasi Unit', 'is_latest' => true]);
+
+        $this->actingAs($this->dataEntryUnit)
+            ->postJson(route('dataentry.pengajuan.submit', 'FAQ-0001'))
+            ->assertStatus(422)
+            ->assertJson(['success' => false]);
+
+        $this->actingAs($this->dataEntryUnit)
+            ->postJson(route('dataentry.pengajuan.submit', 'FAQ-0002'))
+            ->assertStatus(422)
+            ->assertJson(['success' => false]);
+
+        $this->assertSame('Terbit', FaqVersion::find('FAQ-0001-V1')->status);
+        $this->assertSame('Menunggu Validasi Unit', FaqVersion::find('FAQ-0002-V1')->status);
+    }
+
+    public function test_validator_unit_locks_admik_stage_keeps_own_destroy_and_update_status_demotes_old_terbit(): void
+    {
+        $tag = Tag::create(['nama' => 'Cuti', 'tDirektorat_id' => 2]);
+
+        // 1. Validator Unit tidak boleh mengubah FAQ yang sudah Menunggu Validasi Admik
+        $faqAdmik = Faq::create(['id' => 'FAQ-0001', 'id_dataentry' => $this->dataEntryUnit->id, 'tDirektorat_id' => 2, 'pertanyaan' => 'Terkunci Admik']);
+        $faqAdmik->tags()->sync([$tag->id]);
+        FaqVersion::create(['id' => 'FAQ-0001-V1', 'tFaqs_id' => 'FAQ-0001', 'jawaban' => '<p>Lama</p>', 'status' => 'Menunggu Validasi Admik', 'is_latest' => true]);
+
+        $this->actingAs($this->validatorUnit)
+            ->put(route('validator.unit.faq.update', 'FAQ-0001'), [
+                'pertanyaan' => 'Coba Bypass',
+                'jawaban'    => '<p>Bypass</p>',
+                'tags'       => 'Cuti',
+            ])
+            ->assertRedirect(route('validator.unit.daftarFAQ'))
+            ->assertSessionHas('error');
+
+        $this->assertSame('Terkunci Admik', $faqAdmik->fresh()->pertanyaan);
+
+        // 2. Validator Unit boleh hapus FAQ unitnya sendiri, tapi 403 untuk unit lain
+        $faqPusat = Faq::create(['id' => 'FAQ-0002', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'Milik Pusat']);
+        $faqPusat->tags()->sync([$tag->id]);
+        FaqVersion::create(['id' => 'FAQ-0002-V1', 'tFaqs_id' => 'FAQ-0002', 'jawaban' => '<p>Pusat</p>', 'status' => 'Draf', 'is_latest' => true]);
+
+        $this->actingAs($this->validatorUnit)
+            ->delete(route('validator.unit.faq.destroy', 'FAQ-0002'))
+            ->assertForbidden();
+
+        $this->actingAs($this->validatorUnit)
+            ->delete(route('validator.unit.faq.destroy', 'FAQ-0001'))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('tfaqs', ['id' => 'FAQ-0001']);
+
+        // 3. Validator Admik diblokir melompati Draf -> Terbit lewat updateStatus
+        $this->actingAs($this->validatorAdmik)
+            ->post(route('validator.faq.updateStatus', 'FAQ-0002'), ['status' => 'Terbit'])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+        $this->assertSame('Draf', FaqVersion::find('FAQ-0002-V1')->status);
+
+        // 4. Penarikan FAQ (V1 & V2 sama-sama Terbit -> V2 Ditolak harus menurunkan V1 ke Diterima)
+        $faqMulti = Faq::create(['id' => 'FAQ-0003', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'Multi Versi']);
+        $faqMulti->tags()->sync([$tag->id]);
+        FaqVersion::create(['id' => 'FAQ-0003-V1', 'tFaqs_id' => 'FAQ-0003', 'jawaban' => '<p>V1</p>', 'status' => 'Terbit', 'is_latest' => false]);
+        FaqVersion::create(['id' => 'FAQ-0003-V2', 'tFaqs_id' => 'FAQ-0003', 'jawaban' => '<p>V2</p>', 'status' => 'Terbit', 'is_latest' => true]);
+
+        $this->actingAs($this->validatorAdmik)
+            ->post(route('validator.faq.updateStatus', 'FAQ-0003'), [
+                'status'  => 'Ditolak',
+                'catatan' => 'Kebijakan dicabut sementara.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('Ditolak', FaqVersion::find('FAQ-0003-V2')->status);
+        $this->assertSame('Diterima', FaqVersion::find('FAQ-0003-V1')->status);
+    }
+
+    public function test_per_unit_tag_and_pustaka_ownership_and_long_link_storage(): void
+    {
+        $tagUnit1 = Tag::create(['nama' => 'Tag Pusat', 'tDirektorat_id' => 1]);
+        $tagUnit2 = Tag::create(['nama' => 'Tag Teknik', 'tDirektorat_id' => 2]);
+        $dpUnit1  = DaftarPustaka::create(['judul' => 'Doc Pusat', 'link' => 'https://pusat.ac.id/1', 'tDirektorat_id' => 1]);
+
+        // Unit 2 tidak boleh edit/hapus milik Unit 1 (403)
+        $this->actingAs($this->dataEntryUnit)
+            ->post(route('dataentry.katakunci.update', $tagUnit1->id), ['nama' => 'Dibajak'])
+            ->assertForbidden();
+        $this->actingAs($this->dataEntryUnit)
+            ->delete(route('dataentry.katakunci.destroy', $tagUnit1->id))
+            ->assertForbidden();
+        $this->actingAs($this->dataEntryUnit)
+            ->delete(route('dataentry.sumberpustaka.destroy', $dpUnit1->id))
+            ->assertForbidden();
+
+        // Tag milik Unit 2 dipakai FAQ Unit 1 -> Data Entry Unit 2 ditolak ubah (redirect error)
+        $faqUnit1 = Faq::create(['id' => 'FAQ-0001', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'FAQ Pusat']);
+        $faqUnit1->tags()->sync([$tagUnit2->id]);
+
+        $this->actingAs($this->dataEntryUnit)
+            ->post(route('dataentry.katakunci.update', $tagUnit2->id), ['nama' => 'Ubah Sepihak'])
+            ->assertRedirect(route('dataentry.katakunci'))
+            ->assertSessionHas('error');
+
+        // Link > 60 karakter (150 karakter) tersimpan utuh melalui sumberpustaka.store
+        $longUrl = 'https://akademik.ubaya.ac.id/dokumen/' . str_repeat('panduan-krs-', 9) . 'end';
+        $this->assertGreaterThan(130, strlen($longUrl));
+
+        $this->actingAs($this->dataEntryUnit)
+            ->post(route('dataentry.sumberpustaka.store'), [
+                'judul'       => 'Pedoman Panjang',
+                'source_kind' => 'link',
+                'link'        => $longUrl,
+            ])
+            ->assertRedirect(route('dataentry.sumberpustaka'))
+            ->assertSessionHas('success');
+
+        $savedDp = DaftarPustaka::where('judul', 'Pedoman Panjang')->first();
+        $this->assertNotNull($savedDp);
+        $this->assertSame($longUrl, $savedDp->link);
+        $this->assertSame(2, (int) $savedDp->tDirektorat_id);
+
+        // Validator Admik boleh ubah milik unit manapun
+        $this->actingAs($this->validatorAdmik)
+            ->post(route('validator.katakunci.update', $tagUnit2->id), ['nama' => 'Tag Teknik Resmi'])
+            ->assertRedirect(route('validator.katakunci'))
+            ->assertSessionHas('success');
+        $this->assertSame('Tag Teknik Resmi', $tagUnit2->fresh()->nama);
+    }
+
+    public function test_inactive_unit_blocks_login_and_authenticated_route_access(): void
+    {
+        $this->post(route('login.submit'), [
+            'email'    => 'demati@ubaya.ac.id',
+            'password' => 'secret123',
+        ])->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->actingAs($this->inactiveUnitDe)
+            ->get(route('dataentry.daftarFAQ'))
+            ->assertForbidden();
+        $this->assertGuest();
+
+        // Super Admin di unit manapun tetap bisa masuk ke rute admin
+        $this->superAdmin->update(['tDirektorat_id' => 3]);
+        $this->actingAs($this->superAdmin->fresh())
+            ->get(route('superadmin.dashboard'))
+            ->assertOk();
+    }
+
+    public function test_portal_mahasiswa_redirect_riwayat_visibility_and_log_access_published_check(): void
+    {
+        // Akses langsung /mahasiswa tanpa NRP -> redirect ke /portal
+        $this->get(route('mahasiswa.faq'))->assertRedirect(route('portal'));
+
+        // Mode guest mengunjungi /mahasiswa -> redirect ke /portal
+        $this->get(route('guest.faq'))->assertOk();
+        $this->get(route('mahasiswa.faq'))->assertRedirect(route('portal'));
+
+        // Dengan ?nrp=... valid -> simpan sesi & redirect ke /mahasiswa lalu 200 OK
+        $this->get('/mahasiswa?nrp=160423001')->assertRedirect(route('mahasiswa.faq'));
+        $this->get(route('mahasiswa.faq'))->assertOk();
+
+        // Riwayat FAQ Draf -> 404; Riwayat FAQ Terbit + V2 Diterima -> 200 hanya menampilkan V1 Terbit
+        $faqDraft = Faq::create(['id' => 'FAQ-0001', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'Belum Terbit']);
+        FaqVersion::create(['id' => 'FAQ-0001-V1', 'tFaqs_id' => 'FAQ-0001', 'jawaban' => '<p>Draf</p>', 'status' => 'Draf', 'is_latest' => true]);
+
+        $this->get(route('mahasiswa.faq.riwayat', 'FAQ-0001'))->assertNotFound();
+
+        $faqPub = Faq::create(['id' => 'FAQ-0002', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'Sudah Terbit']);
+        FaqVersion::create(['id' => 'FAQ-0002-V1', 'tFaqs_id' => 'FAQ-0002', 'jawaban' => '<p>Konten V1 Live</p>', 'status' => 'Terbit', 'is_latest' => false]);
+        FaqVersion::create(['id' => 'FAQ-0002-V2', 'tFaqs_id' => 'FAQ-0002', 'jawaban' => '<p>Rahasia V2 Diterima</p>', 'status' => 'Diterima', 'is_latest' => true]);
+
+        $this->get(route('mahasiswa.faq.riwayat', 'FAQ-0002'))
+            ->assertOk()
+            ->assertSee('Konten V1 Live')
+            ->assertDontSee('Rahasia V2 Diterima');
+
+        // logFaqAccess mengabaikan ID FAQ non-Terbit ketika tabel tfaqsversion tersedia
+        $this->postJson(route('faq.log-access'), [
+            'items' => [
+                ['faq_id' => 'FAQ-0001', 'jenis_interaksi' => 'view', 'keyword' => 'draf', 'hasil' => 1],
+                ['faq_id' => 'FAQ-0002', 'jenis_interaksi' => 'view', 'keyword' => 'terbit', 'hasil' => 1],
+            ],
+        ])->assertOk();
+
+        $this->assertDatabaseMissing('tlogmahasiswa', ['tFaqs_id' => 'FAQ-0001']);
+        $this->assertDatabaseHas('tlogmahasiswa', ['tFaqs_id' => 'FAQ-0002', 'jenis_interaksi' => 'view']);
+    }
+}

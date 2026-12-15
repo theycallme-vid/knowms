@@ -11,7 +11,6 @@ use App\Models\Faq;
 use App\Models\FaqValidasiLog;
 use App\Models\FaqVersion;
 use App\Models\Tag;
-use App\Models\User;
 use App\Services\FaqSimilarityService;
 use App\Services\FileImportParser;
 use Illuminate\Http\Request;
@@ -146,12 +145,12 @@ class FaqController extends Controller
 
             $faqs = $query->paginate(6)->withQueryString();
             $interactionSummary = \App\Models\LogMahasiswa::getFaqInteractionSummary($faqs->getCollection()->pluck('id')->all());
-            $faqs->getCollection()->transform(function ($f) use ($interactionSummary) {
+            $faqs->getCollection()->transform(function ($f) use ($interactionSummary, $scope) {
                 $latestVer = $f->latest_version;
-                if ($latestVer && !empty($latestVer->pertanyaan_draf)) {
+                if ($scope === 'unit' && $latestVer && !empty($latestVer->pertanyaan_draf)) {
                     $f->pertanyaan = $latestVer->pertanyaan_draf;
                 }
-                if ($latestVer && is_array($latestVer->tags_draf) && !empty($latestVer->tags_draf)) {
+                if ($scope === 'unit' && $latestVer && is_array($latestVer->tags_draf) && !empty($latestVer->tags_draf)) {
                     $f->setRelation('tags', Tag::whereIn('id', $latestVer->tags_draf)->orderBy('nama')->get());
                 }
                 $st = $interactionSummary[$f->id] ?? ['views' => 0, 'likes' => 0, 'dislikes' => 0];
@@ -289,12 +288,12 @@ class FaqController extends Controller
 
             $faqs = $query->paginate(6)->withQueryString();
             $interactionSummary = \App\Models\LogMahasiswa::getFaqInteractionSummary($faqs->getCollection()->pluck('id')->all());
-            $faqs->getCollection()->transform(function ($f) use ($interactionSummary) {
+            $faqs->getCollection()->transform(function ($f) use ($interactionSummary, $scope) {
                 $latestVer = $f->latest_version;
-                if ($latestVer && !empty($latestVer->pertanyaan_draf)) {
+                if ($scope === 'unit' && $latestVer && !empty($latestVer->pertanyaan_draf)) {
                     $f->pertanyaan = $latestVer->pertanyaan_draf;
                 }
-                if ($latestVer && is_array($latestVer->tags_draf) && !empty($latestVer->tags_draf)) {
+                if ($scope === 'unit' && $latestVer && is_array($latestVer->tags_draf) && !empty($latestVer->tags_draf)) {
                     $f->setRelation('tags', Tag::whereIn('id', $latestVer->tags_draf)->orderBy('nama')->get());
                 }
                 $st = $interactionSummary[$f->id] ?? ['views' => 0, 'likes' => 0, 'dislikes' => 0];
@@ -531,7 +530,7 @@ class FaqController extends Controller
         $ownDirId      = Auth::user()?->getEffectiveDirektoratId() ?? 1;
         $newFaqId      = Faq::generateNextId();
         $tags          = Tag::orderBy('nama', 'asc')->get();
-        $daftarPustaka = DaftarPustaka::orderBy('id', 'desc')->get();
+        $daftarPustaka = DaftarPustaka::summary()->orderBy('id', 'desc')->get();
         $allFaqs       = Faq::with(['versions', 'tags'])
             ->where('tDirektorat_id', $ownDirId)
             ->orderBy('id', 'asc')
@@ -549,232 +548,6 @@ class FaqController extends Controller
             'allFaqs',
             'selectedExistingFaq'
         ));
-    }
-
-    /**
-     * Menu 2 (Tampilan 2 - Pratinjau Unggahan): Menampilkan tabel pratinjau hasil konversi file Excel/CSV/PDF.
-     */
-    public function pratinjau(Request $request)
-    {
-        $items = session('uploaded_faqs', []);
-        $fileName = session('uploaded_filename', 'Belum ada file diunggah');
-
-        // Jika pengguna mengakses langsung URL pratinjau saat sesi kosong, tampilkan contoh sesuai desain
-        if (empty($items)) {
-            $nextIdStr = Faq::generateNextId();
-            $startNum = (int) preg_replace('/\D/', '', $nextIdStr) ?: 1;
-
-            $items = [
-                [
-                    'row_key'        => sprintf('FAQ-%04d-V1', $startNum),
-                    'id'             => sprintf('FAQ-%04d', $startNum),
-                    'version_id'     => sprintf('FAQ-%04d-V1', $startNum),
-                    'version'        => 'Versi 1',
-                    'is_new_version' => false,
-                    'pertanyaan'     => 'Bagaimana prosedur pengajuan cuti akademik?',
-                    'jawaban'        => 'Pengajuan cuti dilakukan melalui layanan akademik sebelum batas kalender. Konsultasikan ke dosen pembimbing akademik (PA) terlebih dahulu.',
-                    'tags'           => ['cuti akademik', 'pengajuan', 'mahasiswa S1', 'Akademik'],
-                    'pustaka_judul'  => 'Pedoman Akademik 2026/2027',
-                    'pustaka_bagian' => 'Bagian Cuti Akademik',
-                    'status'         => 'ready',
-                    'checked'        => true,
-                ],
-                [
-                    'row_key'        => sprintf('FAQ-%04d-V1', $startNum + 1),
-                    'id'             => sprintf('FAQ-%04d', $startNum + 1),
-                    'version_id'     => sprintf('FAQ-%04d-V1', $startNum + 1),
-                    'version'        => 'Versi 1',
-                    'is_new_version' => false,
-                    'pertanyaan'     => 'Apa syarat mengambil mata kuliah di luar program studi?',
-                    'jawaban'        => 'Mahasiswa dapat mengambil mata kuliah lintas prodi dengan persetujuan dosen PA dan kuota tersedia.',
-                    'tags'           => [],
-                    'pustaka_judul'  => 'Pedoman Akademik 2026/2027',
-                    'pustaka_bagian' => 'Bagian Lintas Prodi',
-                    'status'         => 'incomplete',
-                    'checked'        => false,
-                ],
-                [
-                    'row_key'        => sprintf('FAQ-%04d-V1', $startNum + 2),
-                    'id'             => sprintf('FAQ-%04d', $startNum + 2),
-                    'version_id'     => sprintf('FAQ-%04d-V1', $startNum + 2),
-                    'version'        => 'Versi 1',
-                    'is_new_version' => false,
-                    'pertanyaan'     => 'Bagaimana cara mengajukan beasiswa UBAYA?',
-                    'jawaban'        => 'Pendaftaran beasiswa dibuka sesuai jadwal, pastikan melengkapi berkas seperti transkrip nilai dan surat rekomendasi.',
-                    'tags'           => ['beasiswa', 'syarat', 'UBAYA'],
-                    'pustaka_judul'  => 'Pedoman Akademik 2026/2027',
-                    'pustaka_bagian' => 'Bagian Beasiswa',
-                    'status'         => 'ready',
-                    'checked'        => true,
-                ],
-                [
-                    'row_key'        => sprintf('FAQ-%04d-V1', $startNum + 3),
-                    'id'             => sprintf('FAQ-%04d', $startNum + 3),
-                    'version_id'     => sprintf('FAQ-%04d-V1', $startNum + 3),
-                    'version'        => 'Versi 1',
-                    'is_new_version' => false,
-                    'pertanyaan'     => 'Kapan jadwal semester genap 2026/2027 dimulai?',
-                    'jawaban'        => 'Semester genap 2026/2027 dimulai sesuai kalender akademik yang ditetapkan. Pantau pengumuman resmi universitas.',
-                    'tags'           => ['KRS', 'jadwal', 'semester genap'],
-                    'pustaka_judul'  => '',
-                    'pustaka_bagian' => 'Kalender Akademik',
-                    'status'         => 'incomplete',
-                    'checked'        => false,
-                ],
-                [
-                    'row_key'        => sprintf('FAQ-%04d-V1', $startNum + 4),
-                    'id'             => sprintf('FAQ-%04d', $startNum + 4),
-                    'version_id'     => sprintf('FAQ-%04d-V1', $startNum + 4),
-                    'version'        => 'Versi 1',
-                    'is_new_version' => false,
-                    'pertanyaan'     => 'Mata kuliah apa saja yang sudah bisa diambil?',
-                    'jawaban'        => 'Daftar mata kuliah yang tersedia tercantum di buku panduan prodi masing-masing. Konsultasikan dengan dosen wali.',
-                    'tags'           => ['lintas prodi', 'syarat', 'mata kuliah'],
-                    'pustaka_judul'  => '',
-                    'pustaka_bagian' => 'Bagian Kurikulum',
-                    'status'         => 'incomplete',
-                    'checked'        => false,
-                ],
-            ];
-            $fileName = 'FAQ_Akademik_2026.xlsx';
-            session([
-                'uploaded_faqs'     => $items,
-                'uploaded_filename' => $fileName,
-            ]);
-        }
-
-        $tags = Tag::orderBy('nama', 'asc')->get();
-        $daftarPustaka = DaftarPustaka::orderBy('id', 'desc')->get();
-
-        return view('dataentry.preview', compact('items', 'fileName', 'tags', 'daftarPustaka'));
-    }
-
-    /**
-     * Membaca file Excel (.xlsx), CSV (.csv), atau PDF (.pdf) yang diunggah pengguna
-     * menggunakan FileImportParser dan menampilkan hasilnya di halaman Pratinjau.
-     */
-    public function uploadExcel(Request $request)
-    {
-        $request->validate([
-            'file_faq' => 'required|file|max:10240',
-        ], [
-            'file_faq.required' => 'Silakan pilih file Excel / CSV / PDF terlebih dahulu.',
-            'file_faq.max'      => 'Ukuran file maksimal 10MB.',
-        ]);
-
-        $file = $request->file('file_faq');
-        $filename = $file->getClientOriginalName();
-        $extension = strtolower($file->getClientOriginalExtension());
-
-        if (!in_array($extension, ['xlsx', 'xls', 'csv', 'txt', 'pdf'])) {
-            return redirect()->back()->with('error', 'Format file tidak didukung. Gunakan file .XLSX, .CSV, atau .PDF.');
-        }
-
-        // Hitung nomor urut ID FAQ berikutnya dari database
-        $nextIdStr = Faq::generateNextId();
-        $startNum = (int) preg_replace('/\D/', '', $nextIdStr) ?: 1;
-
-        // Baca isi file sebenarnya menggunakan FileImportParser
-        $rawRows = FileImportParser::parseRows($file->getRealPath(), $extension);
-        $faqs = FileImportParser::mapRowsToFaqPreview($rawRows, $startNum);
-
-        if (empty($faqs)) {
-            return redirect()->back()->with(
-                'error',
-                "File {$filename} tidak berisi baris pertanyaan & jawaban yang dapat dibaca. Pastikan mengikuti format kolom: Kolom A: Pertanyaan | Kolom B: Jawaban | Kolom C: Kata Kunci."
-            );
-        }
-
-        session([
-            'uploaded_filename' => $filename,
-            'uploaded_faqs'     => $faqs,
-        ]);
-
-        return redirect()->route('dataentry.pratinjau')
-            ->with('success', 'Berhasil membaca ' . count($faqs) . " baris FAQ dari file {$filename}!");
-    }
-
-    /**
-     * Memperbarui satu baris item di dalam sesi Pratinjau Unggahan (via AJAX / Form).
-     */
-    public function updatePreviewItem(Request $request)
-    {
-        $rowId = $request->input('id');
-        $pertanyaan = trim((string) $request->input('pertanyaan', ''));
-        $jawaban = trim((string) $request->input('jawaban', ''));
-        $tagsRaw = trim((string) $request->input('tags', ''));
-        $pustakaJudul = trim((string) $request->input('pustaka_judul', ''));
-        $pustakaBagian = trim((string) $request->input('pustaka_bagian', ''));
-
-        $rawTagList = array_values(array_filter(
-            array_map('trim', preg_split('/[,;\r\n|]+/', $tagsRaw)),
-            fn($t) => $t !== ''
-        ));
-        $tags = FileImportParser::resolveMatchingSystemTags($rawTagList);
-
-        $similarityService = new FaqSimilarityService();
-        $analysis = $similarityService->analyzeQuestion($pertanyaan, null, 50.0, $jawaban);
-        $hasExactDraftMatch = (bool) ($analysis['has_exact_draft_match'] ?? false);
-
-        $isReady = ($pertanyaan !== '' && $jawaban !== '' && !empty($tags) && !$hasExactDraftMatch);
-        $status = $isReady ? 'ready' : 'incomplete';
-
-        $items = session('uploaded_faqs', []);
-        $updatedItem = null;
-
-        foreach ($items as &$item) {
-            $itemKey = $item['row_key'] ?? $item['version_id'] ?? $item['id'];
-            if ($itemKey === $rowId || $item['id'] === $rowId) {
-                $item['pertanyaan']            = $pertanyaan;
-                $item['jawaban']               = $jawaban;
-                $item['tags']                  = $tags;
-                $item['pustaka_judul']         = $pustakaJudul;
-                $item['pustaka_bagian']        = $pustakaBagian !== '' ? $pustakaBagian : 'Dokumen Rujukan Resmi';
-                $item['status']                = $status;
-                $item['checked']               = $isReady && !($analysis['has_exact_match'] ?? false);
-                $item['has_exact_match']       = (bool) ($analysis['has_exact_match'] ?? false);
-                $item['exact_match']           = $analysis['exact_match'] ?? null;
-                $item['has_exact_draft_match'] = $hasExactDraftMatch;
-                $item['exact_draft_match']     = $analysis['exact_draft_match'] ?? null;
-                $item['similar_candidates']    = $analysis['candidates'] ?? [];
-                $item['max_similarity']        = $analysis['max_similarity'] ?? 0.0;
-                $updatedItem = $item;
-                break;
-            }
-        }
-        unset($item);
-
-        session(['uploaded_faqs' => $items]);
-
-        if ($request->expectsJson() || $request->ajax()) {
-            return response()->json([
-                'status' => 'success',
-                'item'   => $updatedItem,
-            ]);
-        }
-
-        return redirect()->route('dataentry.pratinjau')->with('success', "Baris {$rowId} berhasil diperbarui.");
-    }
-
-    /**
-     * Menghapus satu baris dari sesi Pratinjau Unggahan.
-     */
-    public function deletePreviewItem(Request $request)
-    {
-        $rowId = $request->input('id');
-        $items = session('uploaded_faqs', []);
-
-        $items = array_values(array_filter($items, function ($item) use ($rowId) {
-            $itemKey = $item['row_key'] ?? $item['version_id'] ?? $item['id'];
-            return $itemKey !== $rowId && $item['id'] !== $rowId;
-        }));
-        session(['uploaded_faqs' => $items]);
-
-        if ($request->expectsJson() || $request->ajax()) {
-            return response()->json(['status' => 'success']);
-        }
-
-        return redirect()->route('dataentry.pratinjau')->with('success', "Baris {$rowId} dihapus dari pratinjau.");
     }
 
     /**
@@ -805,7 +578,10 @@ class FaqController extends Controller
 
         $isSubmitting = ($action === 'submit');
         $status       = $isSubmitting ? $this->targetSubmitStatus() : 'Draf';
-        $userId       = Auth::id() ?? User::where('tRoles_id', 2)->value('id') ?? 1;
+        $userId       = Auth::id();
+        if (!$userId) {
+            abort(401, 'Sesi berakhir. Silakan login kembali.');
+        }
         $ownDirId     = Auth::user()?->getEffectiveDirektoratId() ?? 1;
         $similarityService = new FaqSimilarityService();
 
@@ -874,17 +650,7 @@ class FaqController extends Controller
                     $pustakaId = null;
                     $pustakaJudul = trim((string) ($item['pustaka_judul'] ?? ''));
                     if ($pustakaJudul !== '' && !in_array(strtolower($pustakaJudul), ['belum diisi', 'tidak ada (opsional)'], true)) {
-                        $dp = DaftarPustaka::where('judul', $pustakaJudul)
-                            ->orWhere('link', $pustakaJudul)
-                            ->first();
-                        if (!$dp) {
-                            $dp = DaftarPustaka::firstOrCreate([
-                                'link' => substr($pustakaJudul, 0, 45),
-                            ], [
-                                'judul' => substr($pustakaJudul, 0, 100),
-                            ]);
-                        }
-                        $pustakaId = $dp->id;
+                        $pustakaId = $this->resolveOrCreateLinkPustaka($pustakaJudul, $ownDirId, false)->id;
                     }
 
                     FaqVersion::create([
@@ -921,13 +687,12 @@ class FaqController extends Controller
                     }
 
                     if (!empty($item['tags']) && is_array($item['tags'])) {
+                        Tag::ensureUnitOwnershipColumn();
                         $tagIds = [];
                         $resolvedTags = FileImportParser::resolveMatchingSystemTags($item['tags']);
                         foreach ($resolvedTags as $tagName) {
-                            $clean = substr(trim((string) $tagName), 0, 100);
-                            if ($clean !== '') {
-                                $existingTag = Tag::whereRaw('LOWER(nama) = ?', [mb_strtolower($clean, 'UTF-8')])->first();
-                                $t = $existingTag ?: Tag::firstOrCreate(['nama' => $clean]);
+                            $t = $this->findOrCreateSystemTag((string) $tagName, $ownDirId);
+                            if ($t !== null) {
                                 $tagIds[] = $t->id;
                             }
                         }
@@ -1008,21 +773,26 @@ class FaqController extends Controller
             'pustaka_id'        => 'nullable|integer|exists:tdaftarpustaka,id',
             'sumber_type'       => 'nullable|in:link,upload,public,private,Public,Private',
             'sumber_visibility' => 'nullable|in:public,private,Public,Private',
-            'sumber_link'       => 'nullable|string|max:60',
+            'sumber_link'       => 'nullable|string|max:500',
             'mode_faq'          => 'nullable|in:new,existing',
             'existing_faq_id'   => 'nullable|string|exists:tfaqs,id',
         ], [
             'pertanyaan.required' => 'Pertanyaan FAQ wajib diisi.',
             'jawaban.required'    => 'Jawaban FAQ wajib diisi.',
-            'sumber_link.max'     => 'Panjang URL / rujukan link maksimal 60 karakter.',
+            'sumber_link.max'     => 'Panjang URL / rujukan link maksimal 500 karakter.',
         ]);
 
         try {
             DaftarPustaka::ensurePublicPrivateEnum();
             FaqVersion::ensureIndonesianStatusEnum();
+            Tag::ensureUnitOwnershipColumn();
             DB::beginTransaction();
 
-            $userId         = Auth::id() ?? User::where('tRoles_id', 2)->value('id') ?? 1;
+            $userId = Auth::id();
+            if (!$userId) {
+                DB::rollBack();
+                abort(401, 'Sesi berakhir. Silakan login kembali.');
+            }
             $ownDirId       = Auth::user()?->getEffectiveDirektoratId() ?? 1;
             $isExistingMode = ($request->input('mode_faq') === 'existing' && $request->filled('existing_faq_id'));
 
@@ -1074,15 +844,7 @@ class FaqController extends Controller
             if ($request->filled('pustaka_id')) {
                 $pustakaId = (int) $request->pustaka_id;
             } elseif ($request->filled('sumber_link')) {
-                $linkText = substr(trim($request->sumber_link), 0, 60);
-
-                $pustaka = DaftarPustaka::firstOrCreate([
-                    'link' => $linkText,
-                ], [
-                    'judul'  => $linkText,
-                    'upload' => null,
-                ]);
-                $pustakaId = $pustaka->id;
+                $pustakaId = $this->resolveOrCreateLinkPustaka((string) $request->sumber_link, $ownDirId, true)->id;
             }
 
             $rawStatus    = strtolower((string) $request->input('status', 'draft'));
@@ -1094,21 +856,23 @@ class FaqController extends Controller
                 $rawTags = explode(',', $request->tags);
                 $resolvedTags = FileImportParser::resolveMatchingSystemTags($rawTags);
                 foreach ($resolvedTags as $tagText) {
-                    $cleanTag = substr(trim($tagText), 0, 100);
-                    if ($cleanTag !== '') {
-                        $existingTag = Tag::where('nama', $cleanTag)->first();
-                        $t = $existingTag ?: Tag::firstOrCreate(['nama' => $cleanTag]);
+                    $t = $this->findOrCreateSystemTag((string) $tagText, $ownDirId);
+                    if ($t !== null) {
                         $tagIds[] = $t->id;
                     }
                 }
             }
+            $uniqueTagIds = array_values(array_unique(array_map('intval', $tagIds)));
 
-            if ($isSubmitted && empty($tagIds)) {
+            if ($isSubmitted && empty($uniqueTagIds)) {
                 DB::rollBack();
                 return redirect()->back()
                     ->withInput()
                     ->with('error', 'Peringatan: Kata Kunci wajib dilengkapi sebelum mengajukan FAQ ke Validator.');
             }
+
+            $holdDraftMetadata = $isExistingMode && $faq->hasApprovedOrTerbitVersion();
+            $cleanPertanyaan   = trim((string) $request->pertanyaan);
 
             FaqVersion::updateOrCreate(
                 ['id' => $versionId],
@@ -1116,8 +880,10 @@ class FaqController extends Controller
                     'tDaftarPustakas_id' => $pustakaId,
                     'tFaqs_id'           => $faqId,
                     'id_validator'       => null,
+                    'pertanyaan_draf'    => ($holdDraftMetadata && $cleanPertanyaan !== trim((string) $faq->pertanyaan)) ? $cleanPertanyaan : null,
                     'jawaban'            => $request->jawaban,
                     'jawaban_sebelumnya' => null,
+                    'tags_draf'          => ($holdDraftMetadata && !empty($uniqueTagIds)) ? $uniqueTagIds : null,
                     'status'             => $status,
                     'rejected_by_stage'  => null,
                     'catatan'            => null,
@@ -1155,8 +921,8 @@ class FaqController extends Controller
                 $faq->touch();
             }
 
-            if (!empty($tagIds)) {
-                $faq->tags()->syncWithoutDetaching(array_unique($tagIds));
+            if (!$holdDraftMetadata && !empty($uniqueTagIds)) {
+                $faq->tags()->syncWithoutDetaching($uniqueTagIds);
             }
 
             DB::commit();
@@ -1189,7 +955,7 @@ class FaqController extends Controller
         $faq = Faq::with([
             'direktorat',
             'validasiLogs.actor.direktorat',
-            'versions.daftarPustaka',
+            'versions.daftarPustaka' => fn ($q) => $q->summary(),
             'versions.validator',
             'tags',
             'dataEntry',
@@ -1212,18 +978,25 @@ class FaqController extends Controller
             $st = \App\Models\LogMahasiswa::getFaqInteractionSummary([$faq->id])[$faq->id] ?? ['views' => 0, 'likes' => 0, 'dislikes' => 0];
             $unitNama = $faq->unit_name;
 
+            $displayPertanyaan = ($isOwnUnit && $displayLatest && !empty($displayLatest->pertanyaan_draf))
+                ? $displayLatest->pertanyaan_draf
+                : $faq->pertanyaan;
+            $displayTags = ($isOwnUnit && $displayLatest && is_array($displayLatest->tags_draf) && !empty($displayLatest->tags_draf))
+                ? Tag::whereIn('id', $displayLatest->tags_draf)->orderBy('nama')->pluck('nama')
+                : $faq->tags->pluck('nama');
+
             return response()->json([
                 'status' => 'success',
                 'data'   => [
                     'id'                 => $faq->id,
-                    'pertanyaan'         => $faq->pertanyaan,
+                    'pertanyaan'         => $displayPertanyaan,
                     'created_at'         => $latestTs ? $latestTs->timezone('Asia/Jakarta')->translatedFormat('d M Y, H.i') . ' WIB' : '-',
                     'data_entry'         => $faq->dataEntry?->nama,
                     'unit_id'            => (int) ($faq->tDirektorat_id ?: 1),
                     'unit_nama'          => $unitNama,
                     'is_pusat_unit'      => $faq->isPusatUnit(),
                     'is_own_unit'        => $isOwnUnit,
-                    'tags'               => $faq->tags->pluck('nama'),
+                    'tags'               => $displayTags,
                     'views_count'        => $st['views'],
                     'likes_count'        => $st['likes'],
                     'dislikes_count'     => $st['dislikes'],
@@ -1276,7 +1049,11 @@ class FaqController extends Controller
         FaqVersion::ensureIndonesianStatusEnum();
         FaqVersion::processDueScheduledPublications();
 
-        $faq = Faq::with(['versions.daftarPustaka', 'tags', 'direktorat'])->findOrFail($id);
+        $faq = Faq::with([
+            'versions.daftarPustaka' => fn ($q) => $q->summary(),
+            'tags',
+            'direktorat',
+        ])->findOrFail($id);
         $this->assertDataEntryOwnership($faq);
         $latest = $faq->latest_version;
         $st = $latest ? strtolower((string) $latest->status) : 'draf';
@@ -1286,9 +1063,17 @@ class FaqController extends Controller
                 ->with('error', "FAQ {$faq->id} sedang ditinjau validator dan tidak dapat diubah.");
         }
 
+        // Opsi B: hidrasi draf pertanyaan & kata kunci in-memory untuk form edit tanpa mengubah tfaqs live.
+        if ($latest && !empty($latest->pertanyaan_draf)) {
+            $faq->pertanyaan = $latest->pertanyaan_draf;
+        }
+        if ($latest && is_array($latest->tags_draf) && !empty($latest->tags_draf)) {
+            $faq->setRelation('tags', Tag::whereIn('id', $latest->tags_draf)->orderBy('nama')->get());
+        }
+
         $ownDirId      = Auth::user()?->getEffectiveDirektoratId() ?? 1;
         $tags          = Tag::orderBy('nama', 'asc')->get();
-        $daftarPustaka = DaftarPustaka::orderBy('id', 'desc')->get();
+        $daftarPustaka = DaftarPustaka::summary()->orderBy('id', 'desc')->get();
         $allFaqs       = Faq::with(['versions', 'tags'])
             ->where('tDirektorat_id', $ownDirId)
             ->orderBy('id', 'asc')
@@ -1322,18 +1107,22 @@ class FaqController extends Controller
             'pustaka_id'        => 'nullable|integer|exists:tdaftarpustaka,id',
             'sumber_type'       => 'nullable|in:link,upload,public,private,Public,Private',
             'sumber_visibility' => 'nullable|in:public,private,Public,Private',
-            'sumber_link'       => 'nullable|string|max:60',
+            'sumber_link'       => 'nullable|string|max:500',
+        ], [
+            'sumber_link.max' => 'Panjang URL / rujukan link maksimal 500 karakter.',
         ]);
 
         try {
             DaftarPustaka::ensurePublicPrivateEnum();
             FaqVersion::ensureIndonesianStatusEnum();
+            Tag::ensureUnitOwnershipColumn();
             DB::beginTransaction();
 
             $faq = Faq::with(['versions', 'direktorat'])->findOrFail($id);
             $this->assertDataEntryOwnership($faq);
             $latest = $faq->latest_version;
             $currentStatus = $latest ? strtolower((string) $latest->status) : 'draf';
+            $ownDirId = Auth::user()?->getEffectiveDirektoratId() ?? 1;
 
             if (FaqVersion::isWaitingValidation($currentStatus)) {
                 DB::rollBack();
@@ -1353,25 +1142,24 @@ class FaqController extends Controller
                     );
             }
 
-            $faq->update([
-                'pertanyaan' => $request->pertanyaan,
-                'updated_at' => now(),
-            ]);
+            $holdDraftMetadata = $faq->hasApprovedOrTerbitVersion();
+            $cleanPertanyaan   = trim((string) $request->pertanyaan);
+
+            if ($holdDraftMetadata) {
+                $faq->touch();
+            } else {
+                $faq->update([
+                    'pertanyaan' => $cleanPertanyaan,
+                    'updated_at' => now(),
+                ]);
+            }
 
             $pustakaId = null;
 
             if ($request->filled('pustaka_id')) {
                 $pustakaId = (int) $request->pustaka_id;
             } elseif ($request->filled('sumber_link')) {
-                $linkText = substr(trim($request->sumber_link), 0, 60);
-
-                $pustaka = DaftarPustaka::firstOrCreate([
-                    'link' => $linkText,
-                ], [
-                    'judul'  => $linkText,
-                    'upload' => null,
-                ]);
-                $pustakaId = $pustaka->id;
+                $pustakaId = $this->resolveOrCreateLinkPustaka((string) $request->sumber_link, $ownDirId, true)->id;
             }
 
             $rawTargetStatus = strtolower((string) $request->input('status', 'draft'));
@@ -1383,16 +1171,15 @@ class FaqController extends Controller
                 $rawTags = explode(',', $request->tags);
                 $resolvedTags = FileImportParser::resolveMatchingSystemTags($rawTags);
                 foreach ($resolvedTags as $tagText) {
-                    $cleanTag = substr(trim($tagText), 0, 100);
-                    if ($cleanTag !== '') {
-                        $existingTag = Tag::where('nama', $cleanTag)->first();
-                        $t = $existingTag ?: Tag::firstOrCreate(['nama' => $cleanTag]);
+                    $t = $this->findOrCreateSystemTag((string) $tagText, $ownDirId);
+                    if ($t !== null) {
                         $tagIds[] = $t->id;
                     }
                 }
             }
+            $uniqueTagIds = array_values(array_unique(array_map('intval', $tagIds)));
 
-            if ($isSubmitted && empty($tagIds)) {
+            if ($isSubmitted && empty($uniqueTagIds)) {
                 DB::rollBack();
                 return redirect()->back()
                     ->withInput()
@@ -1419,8 +1206,10 @@ class FaqController extends Controller
                     'tDaftarPustakas_id' => $pustakaId,
                     'tFaqs_id'           => $faq->id,
                     'id_validator'       => null,
+                    'pertanyaan_draf'    => ($holdDraftMetadata && $cleanPertanyaan !== trim((string) $faq->pertanyaan)) ? $cleanPertanyaan : null,
                     'jawaban'            => $request->jawaban,
                     'jawaban_sebelumnya' => $prevRejectedAnswer,
+                    'tags_draf'          => ($holdDraftMetadata && !empty($uniqueTagIds)) ? $uniqueTagIds : null,
                     'status'             => $targetStatus,
                     'rejected_by_stage'  => $preservedRejectionStage,
                     'catatan'            => $preservedCatatan,
@@ -1442,7 +1231,7 @@ class FaqController extends Controller
                     'faq',
                     $wasRejected ? 'revisi' : 'ajukan',
                     $wasRejected ? 'Mengajukan Ulang Revisi FAQ' : 'Mengajukan FAQ',
-                    "{$savedVersionId} — {$request->pertanyaan}",
+                    "{$savedVersionId} — {$cleanPertanyaan}",
                     'faq',
                     (string) $faq->id,
                     $targetStatus,
@@ -1456,7 +1245,9 @@ class FaqController extends Controller
                 ->delete();
             FaqVersion::syncLatestFlag($faq->id);
 
-            $faq->tags()->sync(array_unique($tagIds));
+            if (!$holdDraftMetadata) {
+                $faq->tags()->sync($uniqueTagIds);
+            }
 
             DB::commit();
 
@@ -1488,7 +1279,7 @@ class FaqController extends Controller
         try {
             DB::beginTransaction();
 
-            $faq = Faq::with('latestVersion')->findOrFail($id);
+            $faq = Faq::with('versions')->findOrFail($id);
             $this->assertDataEntryOwnership($faq);
             $latest = $faq->latest_version;
             $st = $latest ? strtolower((string) $latest->status) : 'draf';
@@ -1499,10 +1290,36 @@ class FaqController extends Controller
                     ->with('error', "FAQ {$id} sedang dalam proses validasi dan tidak dapat dihapus.");
             }
 
-            if (in_array($st, ['diterima', 'terbit', 'approved', 'active'], true)) {
-                DB::rollBack();
+            if ($faq->hasApprovedOrTerbitVersion()) {
+                $deletableVersions = $faq->versions->filter(
+                    fn ($v) => in_array(strtolower((string) $v->status), ['draf', 'draft', 'ditolak', 'rejected'], true)
+                );
+                if ($deletableVersions->isEmpty()) {
+                    DB::rollBack();
+                    return redirect()->route($redirectRoute)
+                        ->with('error', "FAQ {$id} telah diterima/terbit dan tidak dapat dihapus oleh Data Entry.");
+                }
+
+                $deletedLabels = $deletableVersions->pluck('id')->implode(', ');
+                FaqVersion::whereIn('id', $deletableVersions->pluck('id')->all())->delete();
+                FaqVersion::syncLatestFlag($faq->id);
+                $faq->touch();
+
+                DB::commit();
+
+                ActivityLog::record(
+                    'faq',
+                    'hapus',
+                    'Menghapus Draf Revisi FAQ',
+                    "{$id} ({$deletedLabels}) — {$faq->pertanyaan}",
+                    'faq',
+                    (string) $id,
+                    'Versi Aktif Dipertahankan',
+                    'danger'
+                );
+
                 return redirect()->route($redirectRoute)
-                    ->with('error', "FAQ {$id} telah diterima/terbit dan tidak dapat dihapus oleh Data Entry.");
+                    ->with('success', "Draf revisi pada FAQ {$id} berhasil dihapus; versi Diterima/Terbit tetap aman.");
             }
 
             $deletedPertanyaan = (string) $faq->pertanyaan;
@@ -1577,121 +1394,9 @@ class FaqController extends Controller
     }
 
     /* =========================================================================
-     * MENU 3: DAFTAR KATA KUNCI (TABEL ttag) & IMPORT FILE KATA KUNCI
+     * MENU 3 & 4: KATA KUNCI (ttag) & SUMBER PUSTAKA (tdaftarpustaka)
+     * Seluruh logika pratinjau unggahan, CRUD kata kunci & sumber pustaka ditangani oleh trait HandlesFaqCatalogAndImport.
      * ========================================================================= */
-
-    public function kataKunciIndex()
-    {
-        $tags = Tag::withCount('faqs')->orderBy('id', 'asc')->get();
-        $previewKeywords = session('uploaded_keywords', []);
-        $previewKeywordsFile = session('uploaded_keywords_file', null);
-
-        return view('dataentry.katakunci', compact('tags', 'previewKeywords', 'previewKeywordsFile'));
-    }
-
-    public function kataKunciStore(Request $request)
-    {
-        $request->validate([
-            'nama' => 'required|string|max:255',
-        ], [
-            'nama.required' => 'Nama kata kunci wajib diisi.',
-        ]);
-
-        $parts = preg_split('/[,;]+/', $request->nama);
-        $added = 0;
-
-        foreach ($parts as $p) {
-            $clean = substr(trim($p), 0, 100);
-            if ($clean !== '') {
-                Tag::firstOrCreate(['nama' => $clean]);
-                $added++;
-            }
-        }
-
-        return redirect()->route('dataentry.katakunci')
-            ->with('success', "{$added} kata kunci berhasil disimpan ke database!");
-    }
-
-    public function kataKunciUpdate(Request $request, $id)
-    {
-        $request->validate([
-            'nama' => 'required|string|max:100',
-        ]);
-
-        $tag = Tag::findOrFail($id);
-        $tag->update(['nama' => trim($request->nama)]);
-
-        return redirect()->route('dataentry.katakunci')
-            ->with('success', "Kata kunci berhasil diperbarui menjadi '{$tag->nama}'.");
-    }
-
-    public function kataKunciDestroy($id)
-    {
-        $tag = Tag::findOrFail($id);
-        $nama = $tag->nama;
-        $tag->faqs()->detach();
-        $tag->delete();
-
-        return redirect()->route('dataentry.katakunci')
-            ->with('success', "Kata kunci '{$nama}' berhasil dihapus.");
-    }
-
-    public function kataKunciUpload(Request $request)
-    {
-        $request->validate([
-            'file_katakunci' => 'required|file|max:10240',
-        ], [
-            'file_katakunci.required' => 'Pilih file Excel / CSV / PDF kata kunci terlebih dahulu.',
-        ]);
-
-        $file = $request->file('file_katakunci');
-        $filename = $file->getClientOriginalName();
-        $extension = strtolower($file->getClientOriginalExtension());
-
-        $rows = FileImportParser::parseRows($file->getRealPath(), $extension);
-        $keywords = FileImportParser::mapRowsToKeywords($rows);
-
-        if (empty($keywords)) {
-            return redirect()->route('dataentry.katakunci')
-                ->with('error', "Tidak ditemukan kata kunci yang dapat dibaca dari file {$filename}.");
-        }
-
-        session([
-            'uploaded_keywords'      => $keywords,
-            'uploaded_keywords_file' => $filename,
-        ]);
-
-        return redirect()->route('dataentry.katakunci')
-            ->with('success', 'Berhasil membaca ' . count($keywords) . " kata kunci dari {$filename}. Silakan tinjau pratinjau di bawah sebelum disimpan!");
-    }
-
-    public function kataKunciSaveImport(Request $request)
-    {
-        $selectedKeywords = $request->input('keywords', []);
-        if (empty($selectedKeywords)) {
-            $selectedKeywords = session('uploaded_keywords', []);
-        }
-
-        $saved = 0;
-        foreach ($selectedKeywords as $kw) {
-            $clean = substr(trim((string) $kw), 0, 100);
-            if ($clean !== '') {
-                Tag::firstOrCreate(['nama' => $clean]);
-                $saved++;
-            }
-        }
-
-        session()->forget(['uploaded_keywords', 'uploaded_keywords_file']);
-
-        return redirect()->route('dataentry.katakunci')
-            ->with('success', "{$saved} kata kunci dari file import berhasil disimpan ke tabel ttag!");
-    }
-
-    public function kataKunciCancelImport()
-    {
-        session()->forget(['uploaded_keywords', 'uploaded_keywords_file']);
-        return redirect()->route('dataentry.katakunci')->with('success', 'Pratinjau import kata kunci dibatalkan.');
-    }
 
     public function downloadTemplateKataKunci()
     {
@@ -1711,217 +1416,6 @@ class FaqController extends Controller
             'Template_Import_Kata_Kunci.xlsx',
             ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
         )->deleteFileAfterSend(true);
-    }
-
-    /* =========================================================================
-     * MENU 4: SUMBER PUSTAKA (TABEL tdaftarpustaka) & IMPORT FILE PUSTAKA
-     * ========================================================================= */
-
-    public function sumberPustakaIndex()
-    {
-        DaftarPustaka::ensurePublicPrivateEnum();
-        $pustakas = DaftarPustaka::withCount('faqVersions')->orderBy('id', 'asc')->get();
-        $faqCounts = DB::table('tfaqsversion')
-            ->whereNotNull('tDaftarPustakas_id')
-            ->select('tDaftarPustakas_id', DB::raw('COUNT(DISTINCT tFaqs_id) as total_faq'))
-            ->groupBy('tDaftarPustakas_id')
-            ->pluck('total_faq', 'tDaftarPustakas_id');
-        foreach ($pustakas as $p) {
-            $p->used_faqs_count = (int) ($faqCounts[$p->id] ?? 0);
-        }
-        $previewSources = session('uploaded_sources', []);
-        $previewSourcesFile = session('uploaded_sources_file', null);
-
-        return view('dataentry.sumberpustaka', compact('pustakas', 'previewSources', 'previewSourcesFile'));
-    }
-
-    public function sumberPustakaStore(Request $request)
-    {
-        DaftarPustaka::ensurePublicPrivateEnum();
-
-        $request->validate([
-            'judul'       => 'required|string|max:100',
-            'source_kind' => 'required|in:link,upload',
-            'link'        => 'nullable|string|max:60',
-            'file_upload' => 'nullable|file|max:10240',
-        ], [
-            'judul.required' => 'Judul Dokumen / Tautan wajib diisi.',
-            'judul.max'      => 'Judul maksimal 100 karakter.',
-            'link.max'       => 'Link / Tautan sumber pustaka maksimal 60 karakter.',
-        ]);
-
-        $judulText = substr(trim($request->judul), 0, 100);
-        $sourceKind = $request->input('source_kind', 'link');
-
-        if ($sourceKind === 'upload') {
-            if (!$request->hasFile('file_upload')) {
-                return redirect()->back()->with('error', 'Untuk jenis input Dokumen, Anda wajib mengunggah file dokumen.');
-            }
-
-            $file = $request->file('file_upload');
-            $filename = substr($file->getClientOriginalName(), 0, 60);
-
-            DaftarPustaka::create([
-                'judul'  => $judulText,
-                'link'   => $filename,
-                'upload' => file_get_contents($file->getRealPath()),
-            ]);
-
-            return redirect()->route('dataentry.sumberpustaka')
-                ->with('success', "Dokumen '{$judulText}' berhasil diunggah ke Sumber Pustaka!");
-        }
-
-        if (!$request->filled('link')) {
-            return redirect()->back()->with('error', 'Untuk jenis input Tautan, kolom Link / Tautan wajib diisi.');
-        }
-
-        $linkText = substr((string) (DaftarPustaka::normalizeLink($request->link) ?? trim($request->link)), 0, 60);
-        DaftarPustaka::create([
-            'judul'  => $judulText,
-            'link'   => $linkText,
-            'upload' => null,
-        ]);
-
-        return redirect()->route('dataentry.sumberpustaka')
-            ->with('success', "Tautan sumber pustaka '{$judulText}' berhasil ditambahkan!");
-    }
-
-    public function sumberPustakaUpdate(Request $request, $id)
-    {
-        DaftarPustaka::ensurePublicPrivateEnum();
-
-        $pustaka = DaftarPustaka::findOrFail($id);
-
-        $request->validate([
-            'judul'       => 'required|string|max:100',
-            'link'        => 'nullable|string|max:60',
-            'file_upload' => 'nullable|file|max:10240',
-        ], [
-            'judul.required' => 'Judul Dokumen / Tautan wajib diisi.',
-            'link.max'       => 'Link / Tautan sumber pustaka maksimal 60 karakter.',
-        ]);
-
-        $newJudul = substr(trim($request->judul), 0, 100);
-        $isFileRecord = !empty($pustaka->upload);
-
-        if ($request->hasFile('file_upload')) {
-            $file = $request->file('file_upload');
-            $filename = substr($file->getClientOriginalName(), 0, 60);
-
-            $pustaka->update([
-                'judul'  => $newJudul,
-                'link'   => $filename,
-                'upload' => file_get_contents($file->getRealPath()),
-            ]);
-
-            return redirect()->route('dataentry.sumberpustaka')
-                ->with('success', "Berkas sumber pustaka '{$newJudul}' berhasil diperbarui!");
-        }
-
-        if ($isFileRecord) {
-            $pustaka->update([
-                'judul' => $newJudul,
-            ]);
-
-            return redirect()->route('dataentry.sumberpustaka')
-                ->with('success', "Dokumen sumber pustaka '{$newJudul}' berhasil diperbarui!");
-        }
-
-        if (!$request->filled('link')) {
-            return redirect()->back()->with('error', 'Link sumber pustaka tidak boleh kosong.');
-        }
-
-        $newLink = substr((string) (DaftarPustaka::normalizeLink($request->link) ?? trim($request->link)), 0, 60);
-        $pustaka->update([
-            'judul' => $newJudul,
-            'link'  => $newLink,
-        ]);
-
-        return redirect()->route('dataentry.sumberpustaka')
-            ->with('success', "Sumber pustaka '{$newJudul}' berhasil diperbarui!");
-    }
-
-    public function sumberPustakaUpload(Request $request)
-    {
-        $request->validate([
-            'file_pustaka' => 'required|file|max:10240',
-        ]);
-
-        $file = $request->file('file_pustaka');
-        $filename = $file->getClientOriginalName();
-        $extension = strtolower($file->getClientOriginalExtension());
-
-        $rows = FileImportParser::parseRows($file->getRealPath(), $extension);
-        $sources = FileImportParser::mapRowsToSumberPustaka($rows);
-
-        if (empty($sources)) {
-            return redirect()->route('dataentry.sumberpustaka')
-                ->with('error', "Tidak ditemukan daftar tautan sumber pustaka yang dapat dibaca dari file {$filename}. Pastikan file mengikuti format 2 kolom: (1. Judul Tautan, 2. Tautan/Link).");
-        }
-
-        session([
-            'uploaded_sources'      => $sources,
-            'uploaded_sources_file' => $filename,
-        ]);
-
-        return redirect()->route('dataentry.sumberpustaka')
-            ->with('success', 'Berhasil membaca ' . count($sources) . " baris tautan dari {$filename}. Silakan pantau kesesuaian pada pratinjau di bawah!");
-    }
-
-    public function sumberPustakaSaveImport(Request $request)
-    {
-        DaftarPustaka::ensurePublicPrivateEnum();
-
-        $selectedIndexes = $request->input('selected_indexes', []);
-        $sources = session('uploaded_sources', []);
-
-        $saved = 0;
-        foreach ($sources as $idx => $src) {
-            if (empty($selectedIndexes) || in_array((string) $idx, $selectedIndexes, true)) {
-                $judulName = substr(trim($src['judul'] ?? ''), 0, 100);
-                $linkName  = substr(trim($src['link'] ?? ''), 0, 60);
-
-                if ($judulName === '' && $linkName !== '') {
-                    $judulName = $linkName;
-                }
-
-                if ($linkName !== '') {
-                    DaftarPustaka::updateOrCreate([
-                        'link' => $linkName,
-                    ], [
-                        'judul'  => $judulName,
-                        'upload' => null,
-                    ]);
-                    $saved++;
-                }
-            }
-        }
-
-        session()->forget(['uploaded_sources', 'uploaded_sources_file']);
-
-        return redirect()->route('dataentry.sumberpustaka')
-            ->with('success', "{$saved} tautan sumber pustaka berhasil disimpan ke tabel tdaftarpustaka!");
-    }
-
-    public function sumberPustakaCancelImport()
-    {
-        session()->forget(['uploaded_sources', 'uploaded_sources_file']);
-        return redirect()->route('dataentry.sumberpustaka')->with('success', 'Pratinjau import sumber pustaka dibatalkan.');
-    }
-
-    public function sumberPustakaDestroy($id)
-    {
-        $pustaka = DaftarPustaka::withCount('faqVersions')->findOrFail($id);
-        $nama = $pustaka->judul_tampil;
-        if ($pustaka->faq_versions_count > 0) {
-            return redirect()->route('dataentry.sumberpustaka')
-                ->with('error', "Sumber pustaka '{$nama}' sedang digunakan oleh {$pustaka->faq_versions_count} versi FAQ dan tidak dapat dihapus.");
-        }
-
-        $pustaka->delete();
-
-        return redirect()->route('dataentry.sumberpustaka')
-            ->with('success', "Sumber pustaka '{$nama}' berhasil dihapus.");
     }
 
     public function downloadTemplatePustaka()

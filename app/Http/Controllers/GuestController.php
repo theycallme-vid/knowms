@@ -53,7 +53,7 @@ class GuestController extends Controller
                 'versions' => fn ($q) => $q->where('status', 'Terbit')
                     ->orderByDesc('version_number')
                     ->latest('updated_at'),
-                'versions.daftarPustaka',
+                'versions.daftarPustaka' => fn ($q) => $q->summary(),
             ])->whereHas('versions', function ($q) {
                 $q->where('status', 'Terbit');
             })->orderBy('created_at', 'desc')->get();

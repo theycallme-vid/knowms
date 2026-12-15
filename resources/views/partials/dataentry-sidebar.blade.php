@@ -10,7 +10,7 @@
     <div>
         <!-- KMS Brand Header -->
         <div class="sidebar-brand">
-            <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="sidebar-logo-img">
+            <img src="{{ asset('images/logo/Logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="sidebar-logo-img">
         </div>
 
         <!-- Role & Unit Dynamic Pill -->

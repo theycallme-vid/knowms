@@ -57,12 +57,6 @@ class Faq extends Model
         return $this->direktorat?->nama ?: ($this->dataEntry?->direktorat?->nama ?: 'Direktorat Akademik');
     }
 
-    /** Riwayat import asal FAQ (jika dibuat melalui import Excel) */
-    public function riwayatImport()
-    {
-        return $this->belongsTo(RiwayatImport::class, 'id_riwayat_import');
-    }
-
     /** Versi-versi dari FAQ ini (diurutkan dari version_number tertinggi via index) */
     public function versions()
     {

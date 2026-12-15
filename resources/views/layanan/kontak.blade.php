@@ -150,7 +150,7 @@
 <nav class="kontak-navbar">
     <div class="kontak-container py-3 d-flex align-items-center justify-content-between">
         <a href="{{ url('/') }}" class="d-flex align-items-center text-decoration-none">
-            <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS" class="navbar-logo-img">
+            <img src="{{ asset('images/logo/Logo-KMS.png') }}" alt="Logo KMS" class="navbar-logo-img">
         </a>
         <a href="{{ $backUrl }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3.5 py-1.5 fw-semibold fs-12 d-flex align-items-center gap-1.5">
             <i class="bi bi-arrow-left"></i>
@@ -197,7 +197,13 @@
                 <div class="qr-code-wrapper">
                     <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data={{ urlencode($waUrl) }}" 
                          alt="QR Code WhatsApp Hotline Layanan Akademik KMS" 
-                         class="qr-code-img">
+                         class="qr-code-img"
+                         onerror="this.classList.add('d-none'); document.getElementById('qrFallbackBox')?.classList.remove('d-none');">
+                    <div id="qrFallbackBox" class="d-none text-center p-3" style="width: 200px; min-height: 160px; display: flex; flex-direction: column; justify-content: center;">
+                        <i class="bi bi-whatsapp text-success fs-2 mb-2"></i>
+                        <div class="fw-bold fs-13 text-dark">QR Sedang Offline</div>
+                        <div class="fs-12 text-muted mt-1">Pesan WhatsApp melalui ponsel Anda ke:<br><strong class="text-dark">{{ $formattedWaNumber }}</strong></div>
+                    </div>
                 </div>
                 <div class="fs-13 fw-semibold text-dark mb-1">
                     <i class="bi bi-qr-code-scan text-success me-1"></i> Scan QR Code Menggunakan Kamera / WhatsApp HP

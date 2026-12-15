@@ -386,7 +386,7 @@
                 : route('mahasiswa.faq');
         @endphp
         <a href="{{ $riwayatBackUrl }}" class="d-flex align-items-center text-decoration-none">
-            <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="navbar-logo-img">
+            <img src="{{ asset('images/logo/Logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="navbar-logo-img">
         </a>
 
         <div class="d-flex align-items-center gap-2">

@@ -214,16 +214,22 @@
                                         </td>
                                         <td style="text-align: right;">
                                             <div class="d-inline-flex align-items-center gap-2">
-                                                <button type="button" class="btn-action btn-action-edit" onclick="openEditTagModal('{{ $tag->id }}', '{{ addslashes($tag->nama) }}')">
-                                                    <i class="bi bi-pencil"></i> Ubah
-                                                </button>
-                                                <form action="{{ route($valPrefix . 'katakunci.destroy', $tag->id) }}" method="POST" id="del-tag-{{ $tag->id }}" class="d-inline">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="button" class="btn-table-delete" onclick="confirmDeleteTag('{{ $tag->id }}', '{{ addslashes($tag->nama) }}')">
-                                                        <i class="bi bi-trash3"></i> Hapus
+                                                @if($tag->canBeModifiedBy(auth()->user()))
+                                                    <button type="button" class="btn-action btn-action-edit" onclick="openEditTagModal('{{ $tag->id }}', '{{ addslashes($tag->nama) }}')">
+                                                        <i class="bi bi-pencil"></i> Ubah
                                                     </button>
-                                                </form>
+                                                    <form action="{{ route($valPrefix . 'katakunci.destroy', $tag->id) }}" method="POST" id="del-tag-{{ $tag->id }}" class="d-inline">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="button" class="btn-table-delete" onclick="confirmDeleteTag('{{ $tag->id }}', '{{ addslashes($tag->nama) }}')">
+                                                            <i class="bi bi-trash3"></i> Hapus
+                                                        </button>
+                                                    </form>
+                                                @else
+                                                    <span class="badge bg-light text-muted border fs-11 fw-medium px-2.5 py-1.5 rounded-pill" title="Hanya dapat diubah oleh unit pembuat atau Validator Admik / Super Admin">
+                                                        <i class="bi bi-lock-fill me-1"></i>Milik {{ $tag->direktorat?->nama ?? 'Unit Lain' }}
+                                                    </span>
+                                                @endif
                                             </div>
                                         </td>
                                     </tr>

@@ -10,7 +10,9 @@ use App\Models\Session as TSession;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class PortalController extends Controller
@@ -244,6 +246,10 @@ class PortalController extends Controller
             return $this->storeSession($request);
         }
 
+        if (session('is_guest') || !$request->session()->has('kode_fakultas') || empty(session('kode_fakultas'))) {
+            return redirect()->route('portal');
+        }
+
         $kodeFakultas  = session('kode_fakultas');
         $namaFakultas  = self::resolveNamaFakultas($kodeFakultas);
         $kodeProdi     = session('kode_prodi');
@@ -265,7 +271,7 @@ class PortalController extends Controller
                 'versions' => fn ($q) => $q->where('status', 'Terbit')
                     ->orderByDesc('version_number')
                     ->latest('updated_at'),
-                'versions.daftarPustaka',
+                'versions.daftarPustaka' => fn ($q) => $q->summary(),
             ])->whereHas('versions', function ($q) {
                 $q->where('status', 'Terbit');
             })->orderBy('created_at', 'desc')->get();
@@ -364,8 +370,12 @@ class PortalController extends Controller
         $faq = Faq::with([
             'tags',
             'versions' => fn ($q) => $q->where('status', 'Terbit'),
-            'versions.daftarPustaka',
+            'versions.daftarPustaka' => fn ($q) => $q->summary(),
         ])->findOrFail($id);
+
+        if ($faq->versions->isEmpty()) {
+            abort(404);
+        }
 
         $tagNamesList = $faq->tags->pluck('nama')->values()->all();
 
@@ -477,8 +487,23 @@ class PortalController extends Controller
             }
 
             $lastFaqId = null;
+            $affectedFaqIds = [];
             $now = now();
             $existingZeroLower = null;
+
+            $publishedFaqSet = null;
+            $candidateIds = array_values(array_unique(array_filter(
+                array_map(fn ($i) => $i['faq_id'] ?? null, $items),
+                fn ($id) => !empty($id)
+            )));
+            if (!empty($candidateIds) && Schema::hasTable('tfaqsversion')) {
+                $publishedFaqSet = DB::table('tfaqsversion')
+                    ->whereIn('tFaqs_id', $candidateIds)
+                    ->where('status', 'Terbit')
+                    ->pluck('tFaqs_id')
+                    ->flip()
+                    ->all();
+            }
 
             foreach ($items as $item) {
                 $faqId = $item['faq_id'] ?? null;
@@ -533,7 +558,11 @@ class PortalController extends Controller
                 if (empty($faqId)) {
                     continue;
                 }
+                if ($publishedFaqSet !== null && !isset($publishedFaqSet[$faqId])) {
+                    continue;
+                }
                 $lastFaqId = $faqId;
+                $affectedFaqIds[] = $faqId;
 
                 if ($jenisInteraksi === 'view') {
                     // Cegah duplikat view dalam 1 sesi yang sama untuk FAQ yang sama
@@ -576,9 +605,14 @@ class PortalController extends Controller
                 }
             }
 
-            // Invalidate summary cache agar angka view/like terbaru langsung terbaca
-            \Illuminate\Support\Facades\Cache::store('file')->forget('kms_faq_interaction_summary_all');
-            $summary = LogMahasiswa::getFaqInteractionSummary();
+            // Invalidate cache & hitung ulang ringkasan hanya untuk FAQ yang terpengaruh
+            $uniqueAffectedIds = array_values(array_unique($affectedFaqIds));
+            if (!empty($uniqueAffectedIds)) {
+                Cache::store('file')->forget('kms_faq_interaction_summary_all');
+                $summary = LogMahasiswa::getFaqInteractionSummary($uniqueAffectedIds);
+            } else {
+                $summary = [];
+            }
             $counts = ($lastFaqId && isset($summary[$lastFaqId]))
                 ? $summary[$lastFaqId]
                 : ['views' => 0, 'likes' => 0, 'dislikes' => 0];

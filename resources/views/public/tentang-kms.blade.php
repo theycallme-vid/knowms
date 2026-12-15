@@ -350,7 +350,7 @@
             <div class="row align-items-center g-4">
                 <div class="col-12 col-lg-7">
                     <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-                        <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS UBAYA" class="about-hero-logo">
+                        <img src="{{ asset('images/logo/Logo-KMS.png') }}" alt="Logo KMS UBAYA" class="about-hero-logo">
                         <span class="about-eyebrow">KMS UBAYA &middot; Knowledge Management System</span>
                     </div>
                     <h1 class="about-hero-title">Tentang KMS UBAYA</h1>

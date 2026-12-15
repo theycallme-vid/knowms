@@ -279,19 +279,25 @@
                                                     </a>
                                                 @endif
 
-                                                <button type="button"
-                                                        class="btn-action btn-action-edit"
-                                                        onclick="openEditPustakaModal('{{ $p->id }}', '{{ addslashes($judulDisplay) }}', '{{ addslashes($p->link) }}', {{ $isFile ? 'true' : 'false' }})">
-                                                    <i class="bi bi-pencil"></i> Ubah
-                                                </button>
-
-                                                <form action="{{ route($valPrefix . 'sumberpustaka.destroy', $p->id) }}" method="POST" id="del-pustaka-{{ $p->id }}" class="d-inline">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="button" class="btn-table-delete" onclick="confirmDeletePustaka('{{ $p->id }}', '{{ addslashes($judulDisplay) }}')">
-                                                        <i class="bi bi-trash3"></i> Hapus
+                                                @if($p->canBeModifiedBy(auth()->user()))
+                                                    <button type="button"
+                                                            class="btn-action btn-action-edit"
+                                                            onclick="openEditPustakaModal('{{ $p->id }}', '{{ addslashes($judulDisplay) }}', '{{ addslashes($p->link) }}', {{ $isFile ? 'true' : 'false' }})">
+                                                        <i class="bi bi-pencil"></i> Ubah
                                                     </button>
-                                                </form>
+
+                                                    <form action="{{ route($valPrefix . 'sumberpustaka.destroy', $p->id) }}" method="POST" id="del-pustaka-{{ $p->id }}" class="d-inline">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="button" class="btn-table-delete" onclick="confirmDeletePustaka('{{ $p->id }}', '{{ addslashes($judulDisplay) }}')">
+                                                            <i class="bi bi-trash3"></i> Hapus
+                                                        </button>
+                                                    </form>
+                                                @else
+                                                    <span class="badge bg-light text-muted border fs-11 fw-medium px-2.5 py-1.5 rounded-pill" title="Hanya dapat diubah oleh unit pembuat atau Validator Admik / Super Admin">
+                                                        <i class="bi bi-lock-fill me-1"></i>Milik {{ $p->direktorat?->nama ?? 'Unit Lain' }}
+                                                    </span>
+                                                @endif
                                             </div>
                                         </td>
                                     </tr>
@@ -334,8 +340,8 @@
                     <!-- 3. Tautan/Link (Jika Jenis Input = Tautan) -->
                     <div class="mb-3" id="linkInputContainer">
                         <label class="form-label-custom form-label-required" id="linkInputLabel">3. Tautan/Link</label>
-                        <input type="text" name="link" id="addPustakaLinkInput" maxlength="60" class="form-control fs-13 rounded-3" placeholder="contoh: https://akademik.kampus.ac.id/pedoman-2026" required>
-                        <div class="fs-11 text-muted mt-1">Maksimal 60 karakter untuk tautan sumber pustaka.</div>
+                        <input type="text" name="link" id="addPustakaLinkInput" maxlength="500" class="form-control fs-13 rounded-3" placeholder="contoh: https://akademik.kampus.ac.id/pedoman-2026" required>
+                        <div class="fs-11 text-muted mt-1">Maksimal 500 karakter untuk tautan sumber pustaka.</div>
                     </div>
 
                     <!-- 3. Unggah File Dokumen (Jika Jenis Input = Dokumen) -->
@@ -373,8 +379,8 @@
 
                     <!-- Muncul jika Sumber Pustaka berupa Link -->
                     <div class="mb-3" id="editLinkBox">
-                        <label class="form-label-custom form-label-required" id="editLinkLabel">Tautan Sumber Pustaka (Maks. 60 Karakter)</label>
-                        <input type="text" name="link" id="editPustakaLink" maxlength="60" class="form-control fs-13 rounded-3" placeholder="Masukkan tautan sumber pustaka baru (maks. 60 karakter)...">
+                        <label class="form-label-custom form-label-required" id="editLinkLabel">Tautan Sumber Pustaka (Maks. 500 Karakter)</label>
+                        <input type="text" name="link" id="editPustakaLink" maxlength="500" class="form-control fs-13 rounded-3" placeholder="Masukkan tautan sumber pustaka baru (maks. 500 karakter)...">
                     </div>
 
                     <!-- Muncul jika Sumber Pustaka berupa Berkas Dokumen -->
@@ -430,7 +436,7 @@
                                 <i class="bi bi-download me-1"></i>Unduh Template
                             </a>
                         </div>
-                        <div>1. <strong>Judul Tautan</strong> &middot; 2. <strong>Tautan/Link</strong> (maks. 60 karakter)</div>
+                        <div>1. <strong>Judul Tautan</strong> &middot; 2. <strong>Tautan/Link</strong> (maks. 500 karakter)</div>
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0">

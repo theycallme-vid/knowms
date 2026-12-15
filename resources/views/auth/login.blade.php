@@ -16,7 +16,7 @@
         <!-- PANEL KIRI (Sama seperti sebelumnya) -->
         <div class="left-panel">
             <header class="panel-header">
-                <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="logo-img">
+                <img src="{{ asset('images/logo/Logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="logo-img">
             </header>
 
             <main class="panel-content left-content">

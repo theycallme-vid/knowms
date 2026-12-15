@@ -27,7 +27,7 @@
             <!-- Institutional Brand & Title -->
             <div class="portal-header">
                 <a href="{{ url('/portal') }}" class="d-inline-flex align-items-center text-decoration-none mb-2">
-                    <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="portal-logo-img">
+                    <img src="{{ asset('images/logo/Logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="portal-logo-img">
                 </a>
                 <h1 id="portalHeading" class="portal-title">Portal Informasi Akademik</h1>
             </div>
