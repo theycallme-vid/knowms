@@ -4,6 +4,7 @@ namespace App\Http\Controllers\validator;
 
 use App\Http\Controllers\Concerns\HandlesFaqCatalogAndImport;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PortalController;
 use App\Models\ActivityLog;
 use App\Models\DaftarPustaka;
 use App\Models\Direktorat;
@@ -67,11 +68,375 @@ class ValidatorFaqController extends Controller
     }
 
     /**
-     * Dashboard Validator sementara dinonaktifkan — arahkan langsung ke Daftar FAQ sesuai scope.
+     * Petakan nama unit/fakultas ke kode 2 digit NRP pada PortalController::FAKULTAS_MAP.
+     */
+    private function resolveFacultyCodeForUnit(string $unitName): ?string
+    {
+        $normalize = static fn (string $s): string => (string) preg_replace(
+            '/\s+/',
+            ' ',
+            str_replace('&', ' dan ', mb_strtolower(trim($s), 'UTF-8'))
+        );
+
+        $target = $normalize($unitName);
+        if ($target === '') {
+            return null;
+        }
+
+        foreach (PortalController::FAKULTAS_MAP as $code => $label) {
+            if ($normalize($label) === $target) {
+                return (string) $code;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Dashboard Validator Unit (/validator-unit/dashboard).
+     * Validator Pusat (ADMIK) tetap diarahkan ke Daftar FAQ untuk saat ini.
      */
     public function dashboard(Request $request)
     {
-        return redirect()->route($this->routePrefix($request) . 'daftarFAQ');
+        if (!$this->isUnitContext($request)) {
+            return redirect()->route($this->routePrefix($request) . 'daftarFAQ');
+        }
+
+        if (auth()->check()) {
+            auth()->user()->loadMissing(['role', 'direktorat']);
+        }
+
+        $ownDirId = Auth::user()?->getEffectiveDirektoratId() ?? 1;
+        $unitName = Auth::user()?->getUnitName() ?? 'Unit Kerja';
+        $nowJkt   = Carbon::now('Asia/Jakarta');
+
+        $totalFaq             = 0;
+        $totalFaqNonDraft     = 0;
+        $terbitCount          = 0;
+        $faqTerbitThisMonth   = 0;
+        $disetujuiCount       = 0;
+        $menungguUnitCount    = 0;
+        $menungguAdmikCount   = 0;
+        $ditolakCount         = 0;
+        $draftCount           = 0;
+        $overdueUnitCount     = 0;
+        $staleFaqCount        = 0;
+        $oldestStaleDays      = 0;
+        $pendingQueueItems    = collect();
+        $zeroResultKeywords   = collect();
+        $zeroResultTotal      = 0;
+        $facultyCode          = $this->resolveFacultyCodeForUnit($unitName);
+        $isFacultyUnit        = ($facultyCode !== null);
+        $zeroResultScopeLabel = $isFacultyUnit ? ('Mahasiswa ' . $unitName) : 'Mahasiswa Lintas Kampus';
+        $totalViewsCount      = 0;
+        $totalLikesCount      = 0;
+        $totalDislikesCount   = 0;
+        $helpfulRate          = null;
+        $weeklyViewsCount     = 0;
+        $faqInteractionRows   = [];
+        $unitDataEntryCount   = 0;
+        $unitValidatorCount   = 0;
+        $recentUnitLogs       = collect();
+
+        try {
+            FaqVersion::ensureIndonesianStatusEnum();
+            FaqVersion::processDueScheduledPublications();
+
+            $pusatDirId       = Direktorat::pusatId();
+            $monthStartStr    = $nowJkt->copy()->startOfMonth()->toDateTimeString();
+            $overdueCutoffStr = $nowJkt->copy()->subDays(3)->toDateTimeString();
+            $staleCutoffStr   = $nowJkt->copy()->subDays(180)->toDateTimeString();
+            $oldestTerbitTs   = null;
+
+            // 1) Agregasi status FAQ khusus unit ini (versi Draf yang memiliki versi Terbit tetap dihitung Terbit)
+            $aggFaqRows = DB::table('tfaqs as f')
+                ->leftJoin('tfaqsversion as fv', function ($j) {
+                    $j->on('fv.tFaqs_id', '=', 'f.id')->where('fv.is_latest', 1);
+                })
+                ->whereRaw('COALESCE(f.tDirektorat_id, ?) = ?', [$pusatDirId, $ownDirId])
+                ->selectRaw("CASE WHEN LOWER(COALESCE(fv.status, 'draf')) = 'draf' AND EXISTS (SELECT 1 FROM tfaqsversion fv_pub WHERE fv_pub.tFaqs_id = f.id AND LOWER(fv_pub.status) = 'terbit') THEN 'terbit' ELSE LOWER(COALESCE(fv.status, 'draf')) END as status_norm")
+                ->selectRaw("CASE WHEN LOWER(COALESCE(fv.status, '')) = 'menunggu validasi unit' AND COALESCE(fv.updated_at, fv.created_at) <= ? THEN 1 ELSE 0 END as is_overdue_unit", [$overdueCutoffStr])
+                ->selectRaw("CASE WHEN (LOWER(COALESCE(fv.status, '')) = 'terbit' OR (LOWER(COALESCE(fv.status, 'draf')) = 'draf' AND EXISTS (SELECT 1 FROM tfaqsversion fv_pub2 WHERE fv_pub2.tFaqs_id = f.id AND LOWER(fv_pub2.status) = 'terbit'))) AND COALESCE(fv.updated_at, fv.created_at, f.updated_at) <= ? THEN 1 ELSE 0 END as is_stale", [$staleCutoffStr])
+                ->selectRaw("CASE WHEN (LOWER(COALESCE(fv.status, '')) = 'terbit' OR (LOWER(COALESCE(fv.status, 'draf')) = 'draf' AND EXISTS (SELECT 1 FROM tfaqsversion fv_pub3 WHERE fv_pub3.tFaqs_id = f.id AND LOWER(fv_pub3.status) = 'terbit'))) AND COALESCE(fv.updated_at, fv.created_at, f.created_at) >= ? THEN 1 ELSE 0 END as is_terbit_month", [$monthStartStr])
+                ->selectRaw('COUNT(*) as total')
+                ->selectRaw("MIN(CASE WHEN (LOWER(COALESCE(fv.status, '')) = 'terbit' OR (LOWER(COALESCE(fv.status, 'draf')) = 'draf' AND EXISTS (SELECT 1 FROM tfaqsversion fv_pub4 WHERE fv_pub4.tFaqs_id = f.id AND LOWER(fv_pub4.status) = 'terbit'))) THEN COALESCE(fv.updated_at, fv.created_at, f.updated_at) END) as oldest_terbit_ts")
+                ->groupBy('status_norm', 'is_overdue_unit', 'is_stale', 'is_terbit_month')
+                ->get();
+
+            foreach ($aggFaqRows as $row) {
+                $cnt = (int) $row->total;
+                $totalFaq += $cnt;
+                if ((int) $row->is_terbit_month === 1) {
+                    $faqTerbitThisMonth += $cnt;
+                }
+
+                $st = (string) $row->status_norm;
+                if ($st === 'terbit') {
+                    $terbitCount += $cnt;
+                    if ((int) $row->is_stale === 1) {
+                        $staleFaqCount += $cnt;
+                        if (!empty($row->oldest_terbit_ts)) {
+                            $tsCandidate = Carbon::parse($row->oldest_terbit_ts)->timezone('Asia/Jakarta');
+                            if ($oldestTerbitTs === null || $tsCandidate->lt($oldestTerbitTs)) {
+                                $oldestTerbitTs = $tsCandidate;
+                            }
+                        }
+                    }
+                } elseif ($st === 'diterima') {
+                    $disetujuiCount += $cnt;
+                } elseif ($st === 'menunggu validasi unit') {
+                    $menungguUnitCount += $cnt;
+                    if ((int) $row->is_overdue_unit === 1) {
+                        $overdueUnitCount += $cnt;
+                    }
+                } elseif (FaqVersion::isWaitingValidation($st)) {
+                    $menungguAdmikCount += $cnt;
+                } elseif ($st === 'ditolak') {
+                    $ditolakCount += $cnt;
+                } else {
+                    $draftCount += $cnt;
+                }
+            }
+
+            $totalFaqNonDraft = max(0, $totalFaq - $draftCount);
+            $oldestStaleDays  = $oldestTerbitTs ? (int) $oldestTerbitTs->diffInDays($nowJkt) : 0;
+
+            // 2) Top 5 antrean validasi unit (diurutkan paling lama menunggu agar SLA terjaga)
+            $pendingQueueItems = Faq::with([
+                'dataEntry',
+                'versions' => fn ($q) => $q->orderByDesc('version_number')->orderBy('updated_at', 'desc'),
+            ])
+                ->where('tDirektorat_id', $ownDirId)
+                ->whereLatestVersionIn(['Menunggu Validasi Unit'])
+                ->orderByRaw('(SELECT COALESCE(fv_s.updated_at, fv_s.created_at) FROM tfaqsversion as fv_s WHERE fv_s.tFaqs_id = tfaqs.id AND fv_s.is_latest = 1 LIMIT 1) ASC')
+                ->limit(5)
+                ->get()
+                ->map(function ($faq) use ($nowJkt) {
+                    $latestVer  = $faq->latest_version ?? $faq->versions->first();
+                    $pertanyaan = ($latestVer && !empty($latestVer->pertanyaan_draf))
+                        ? (string) $latestVer->pertanyaan_draf
+                        : (string) $faq->pertanyaan;
+                    $refTs  = $latestVer?->updated_at ?? $latestVer?->created_at ?? $faq->updated_at ?? $faq->created_at ?? $nowJkt;
+                    $refJkt = Carbon::parse($refTs)->timezone('Asia/Jakarta');
+
+                    return (object) [
+                        'id'              => $faq->id,
+                        'versi'           => FaqVersion::formatVersiLabel($latestVer?->id),
+                        'pertanyaan'      => $pertanyaan,
+                        'data_entry_nama' => $faq->dataEntry?->nama ?? 'Data Entry',
+                        'updated_label'   => $refJkt->translatedFormat('d M Y, H.i') . ' WIB',
+                        'age_days'        => (int) $refJkt->diffInDays($nowJkt),
+                        'is_overdue'      => $refJkt->lte($nowJkt->copy()->subDays(3)),
+                    ];
+                });
+
+            // 3) Celah pengetahuan mahasiswa (pencarian tanpa hasil 30 hari terakhir)
+            if (Schema::hasTable('tlogmahasiswa')) {
+                $logWindowStart   = $nowJkt->copy()->subDays(29)->startOfDay();
+                $ignoredLogTokens = ['buka-faq', 'buka-faq-guest', 'feedback-membantu', 'feedback-belum'];
+
+                $fetchZeroRows = static function (?string $facCode) use ($logWindowStart) {
+                    $q = DB::table('tlogmahasiswa')
+                        ->leftJoin('tsession', 'tlogmahasiswa.tSession_id', '=', 'tsession.id')
+                        ->whereNull('tlogmahasiswa.tFaqs_id')
+                        ->where('tlogmahasiswa.hasil', 0)
+                        ->where('tlogmahasiswa.waktu_pencarian', '>=', $logWindowStart);
+
+                    if ($facCode !== null) {
+                        $q->whereRaw("SUBSTR(TRIM(COALESCE(tsession.kode_fakultas, '')), 1, 2) = ?", [$facCode]);
+                    }
+
+                    return $q
+                        ->selectRaw("LOWER(TRIM(SUBSTR(COALESCE(tlogmahasiswa.keyword, ''), 1, 120))) as kw_lower")
+                        ->selectRaw("MIN(TRIM(SUBSTR(COALESCE(tlogmahasiswa.keyword, ''), 1, 120))) as kw_sample")
+                        ->selectRaw('tsession.kode_fakultas as kode_fakultas')
+                        ->selectRaw('COUNT(*) as cnt')
+                        ->selectRaw('MAX(tlogmahasiswa.waktu_pencarian) as last_at')
+                        ->groupBy('kw_lower', 'tsession.kode_fakultas')
+                        ->get();
+                };
+
+                $buildZeroKeywords = static function ($rows) use ($ignoredLogTokens, $nowJkt): array {
+                    $grouped = [];
+                    $totalCnt = 0;
+
+                    foreach ($rows as $zr) {
+                        $cleanKw = trim((string) preg_replace('/\s+/', ' ', (string) ($zr->kw_sample ?? '')));
+                        $kwLower = mb_strtolower($cleanKw);
+                        if (mb_strlen($cleanKw) < 2 || in_array($kwLower, $ignoredLogTokens, true)) {
+                            continue;
+                        }
+
+                        $kodeFak  = trim((string) ($zr->kode_fakultas ?? ''));
+                        $segLabel = ($kodeFak === '' || strtoupper($kodeFak) === 'GUEST')
+                            ? 'Tamu / Umum'
+                            : PortalController::resolveNamaFakultas($kodeFak);
+
+                        $tsVal = $zr->last_at ? Carbon::parse($zr->last_at)->timezone('Asia/Jakarta') : $nowJkt;
+                        $cnt   = (int) $zr->cnt;
+                        $totalCnt += $cnt;
+
+                        if (!isset($grouped[$kwLower])) {
+                            $grouped[$kwLower] = [
+                                'keyword'  => $cleanKw,
+                                'count'    => 0,
+                                'last_at'  => $tsVal,
+                                'segments' => [],
+                            ];
+                        }
+
+                        $grouped[$kwLower]['count'] += $cnt;
+                        if ($tsVal->gt($grouped[$kwLower]['last_at'])) {
+                            $grouped[$kwLower]['last_at'] = $tsVal;
+                        }
+                        $grouped[$kwLower]['segments'][$segLabel] = ($grouped[$kwLower]['segments'][$segLabel] ?? 0) + $cnt;
+                    }
+
+                    $top = collect($grouped)
+                        ->sort(function ($a, $b) {
+                            if ($b['count'] !== $a['count']) {
+                                return $b['count'] <=> $a['count'];
+                            }
+                            return $b['last_at']->timestamp <=> $a['last_at']->timestamp;
+                        })
+                        ->take(5)
+                        ->map(function ($item) {
+                            arsort($item['segments']);
+                            $topSeg = (string) (array_key_first($item['segments']) ?? 'Mahasiswa');
+                            return (object) [
+                                'keyword'     => $item['keyword'],
+                                'count'       => $item['count'],
+                                'top_segment' => $topSeg,
+                                'last_label'  => $item['last_at']->translatedFormat('d M, H.i') . ' WIB',
+                            ];
+                        })
+                        ->values();
+
+                    return [$top, $totalCnt];
+                };
+
+                if ($isFacultyUnit) {
+                    [$zeroResultKeywords, $zeroResultTotal] = $buildZeroKeywords($fetchZeroRows($facultyCode));
+                    if ($zeroResultKeywords->isNotEmpty()) {
+                        $zeroResultScopeLabel = 'Mahasiswa ' . $unitName;
+                    } else {
+                        [$zeroResultKeywords, $zeroResultTotal] = $buildZeroKeywords($fetchZeroRows(null));
+                        $zeroResultScopeLabel = 'Lintas Kampus (belum ada pencarian buntu khusus ' . $unitName . ')';
+                    }
+                } else {
+                    [$zeroResultKeywords, $zeroResultTotal] = $buildZeroKeywords($fetchZeroRows(null));
+                    $zeroResultScopeLabel = 'Mahasiswa Lintas Kampus';
+                }
+            }
+
+            // 4) Kepuasan & performa FAQ Terbit milik unit
+            $publishedFaqs = DB::table('tfaqs as f')
+                ->whereRaw('COALESCE(f.tDirektorat_id, ?) = ?', [$pusatDirId, $ownDirId])
+                ->whereExists(function ($sub) {
+                    $sub->select(DB::raw(1))
+                        ->from('tfaqsversion as fv')
+                        ->whereColumn('fv.tFaqs_id', 'f.id')
+                        ->whereRaw("LOWER(COALESCE(fv.status, '')) = 'terbit'");
+                })
+                ->select('f.id', 'f.pertanyaan')
+                ->orderBy('f.id')
+                ->get();
+
+            $publishedIds       = $publishedFaqs->pluck('id')->map(fn ($id) => (string) $id)->all();
+            $interactionSummary = !empty($publishedIds)
+                ? LogMahasiswa::getFaqInteractionSummary($publishedIds)
+                : [];
+
+            foreach ($publishedFaqs as $pf) {
+                $fid = (string) $pf->id;
+                $st  = $interactionSummary[$fid] ?? ['views' => 0, 'likes' => 0, 'dislikes' => 0];
+                $totalViewsCount    += $st['views'];
+                $totalLikesCount    += $st['likes'];
+                $totalDislikesCount += $st['dislikes'];
+                $faqInteractionRows[] = [
+                    'id'         => $fid,
+                    'pertanyaan' => (string) $pf->pertanyaan,
+                    'views'      => (int) $st['views'],
+                    'likes'      => (int) $st['likes'],
+                    'dislikes'   => (int) $st['dislikes'],
+                    'edit_url'   => route('validator.unit.faq.edit', $fid),
+                ];
+            }
+
+            $feedbackTotal = $totalLikesCount + $totalDislikesCount;
+            $helpfulRate   = $feedbackTotal > 0
+                ? (int) round(($totalLikesCount / $feedbackTotal) * 100)
+                : null;
+
+            if (!empty($publishedIds) && Schema::hasTable('tlogmahasiswa')) {
+                $weeklyStart = $nowJkt->copy()->subDays(6)->startOfDay();
+                $weeklyViewsCount = (int) DB::table('tlogmahasiswa')
+                    ->whereIn('tFaqs_id', $publishedIds)
+                    ->where('waktu_pencarian', '>=', $weeklyStart)
+                    ->whereRaw("LOWER(COALESCE(jenis_interaksi, '')) NOT IN ('like', 'dislike')")
+                    ->whereRaw("NOT (COALESCE(jenis_interaksi, '') = '' AND COALESCE(hasil, 0) = 0)")
+                    ->count();
+            }
+
+            // 5) Ringkasan tim aktif unit ini
+            $unitRoleCounts = User::where('is_active', true)
+                ->where('tDirektorat_id', $ownDirId)
+                ->selectRaw('tRoles_id, COUNT(*) as total')
+                ->groupBy('tRoles_id')
+                ->pluck('total', 'tRoles_id');
+            $unitDataEntryCount = (int) ($unitRoleCounts[2] ?? 0);
+            $unitValidatorCount = (int) ($unitRoleCounts[3] ?? 0);
+
+            // 6) Aktivitas & progres terbaru unit dari log validasi FAQ
+            if (Schema::hasTable('tfaq_validasi_log')) {
+                $recentUnitLogs = FaqValidasiLog::with(['faq', 'actor.direktorat', 'actor.role'])
+                    ->whereHas('faq', fn ($q) => $q->where('tDirektorat_id', $ownDirId))
+                    ->orderByDesc('created_at')
+                    ->orderByDesc('id')
+                    ->limit(6)
+                    ->get()
+                    ->map(function (FaqValidasiLog $log) use ($unitName) {
+                        $arr = $log->toTimelineArray($unitName);
+                        $arr['faq_id'] = (string) $log->tFaqs_id;
+                        $arr['faq_pertanyaan'] = (string) ($log->faq?->pertanyaan ?? '');
+                        return $arr;
+                    });
+            }
+        } catch (Throwable $e) {
+            Log::warning('Gagal memuat statistik dashboard Validator Unit: ' . $e->getMessage());
+        }
+
+        return view('validator-unit.dashboard', compact(
+            'nowJkt',
+            'ownDirId',
+            'unitName',
+            'totalFaq',
+            'totalFaqNonDraft',
+            'terbitCount',
+            'faqTerbitThisMonth',
+            'disetujuiCount',
+            'menungguUnitCount',
+            'menungguAdmikCount',
+            'ditolakCount',
+            'draftCount',
+            'overdueUnitCount',
+            'staleFaqCount',
+            'oldestStaleDays',
+            'pendingQueueItems',
+            'zeroResultKeywords',
+            'zeroResultTotal',
+            'zeroResultScopeLabel',
+            'isFacultyUnit',
+            'totalViewsCount',
+            'totalLikesCount',
+            'totalDislikesCount',
+            'helpfulRate',
+            'weeklyViewsCount',
+            'faqInteractionRows',
+            'unitDataEntryCount',
+            'unitValidatorCount',
+            'recentUnitLogs'
+        ));
     }
 
     /**
@@ -229,21 +594,25 @@ class ValidatorFaqController extends Controller
                 return $f;
             });
 
-            $statDirFilter  = $isUnitValidator ? $ownDirId : $selectedUnitId;
-            $statusCounts   = Faq::countLatestByStatus($nonDraftStatuses, $selectedKataKunci, $statDirFilter);
-            $totalAktif     = $statusCounts['Terbit'];
-            $totalApproved  = $statusCounts['Diterima'];
-            $totalSubmitted = ($statusCounts['Menunggu Validasi Unit'] ?? 0) + ($statusCounts['Menunggu Validasi Admik'] ?? 0);
-            $totalRejected  = $statusCounts['Ditolak'];
-            $totalFaq       = $totalAktif + $totalApproved + $totalSubmitted + $totalRejected;
+            $statDirFilter     = $isUnitValidator ? $ownDirId : $selectedUnitId;
+            $statusCounts      = Faq::countLatestByStatus($nonDraftStatuses, $selectedKataKunci, $statDirFilter);
+            $totalAktif        = $statusCounts['Terbit'];
+            $totalApproved     = $statusCounts['Diterima'];
+            $totalWaitingUnit  = $statusCounts['Menunggu Validasi Unit'] ?? 0;
+            $totalWaitingAdmik = $statusCounts['Menunggu Validasi Admik'] ?? 0;
+            $totalSubmitted    = $totalWaitingUnit + $totalWaitingAdmik;
+            $totalRejected     = $statusCounts['Ditolak'];
+            $totalFaq          = $totalAktif + $totalApproved + $totalSubmitted + $totalRejected;
         } catch (Throwable $e) {
             Log::warning('Gagal memuat Daftar FAQ dari DB: ' . $e->getMessage());
-            $faqs           = new LengthAwarePaginator([], 0, 6);
-            $totalFaq       = 0;
-            $totalAktif     = 0;
-            $totalApproved  = 0;
-            $totalSubmitted = 0;
-            $totalRejected  = 0;
+            $faqs              = new LengthAwarePaginator([], 0, 6);
+            $totalFaq          = 0;
+            $totalAktif        = 0;
+            $totalApproved     = 0;
+            $totalWaitingUnit  = 0;
+            $totalWaitingAdmik = 0;
+            $totalSubmitted    = 0;
+            $totalRejected     = 0;
         }
 
         $viewName = $request->routeIs('superadmin.*')
@@ -262,6 +631,8 @@ class ValidatorFaqController extends Controller
             'totalFaq',
             'totalAktif',
             'totalApproved',
+            'totalWaitingUnit',
+            'totalWaitingAdmik',
             'totalSubmitted',
             'totalRejected',
         ));
@@ -1194,6 +1565,18 @@ class ValidatorFaqController extends Controller
 
             $faq = Faq::findOrFail($id);
             $this->assertUnitOwnership($faq, $request);
+
+            if ($this->isUnitContext($request)) {
+                $faq->loadMissing('versions');
+                $latestSt = strtolower((string) ($faq->latest_version?->status ?? ''));
+                $hasPublished = $faq->versions->contains(fn ($v) => strtolower((string) $v->status) === 'terbit');
+                if ($hasPublished || in_array($latestSt, ['terbit', 'diterima', 'menunggu validasi admik'], true)) {
+                    DB::rollBack();
+                    return redirect()->back()
+                        ->with('error', "FAQ {$id} tidak dapat dihapus oleh Validator Unit karena sudah diteruskan ke ADMIK atau berstatus Terbit.");
+                }
+            }
+
             $deletedPertanyaan = (string) $faq->pertanyaan;
 
             $faq->tags()->detach();
@@ -1252,13 +1635,15 @@ class ValidatorFaqController extends Controller
         if ($request->filled('faq_id')) {
             $selectedExistingFaq = $allFaqs->firstWhere('id', $request->query('faq_id'));
         }
+        $prefillPertanyaan = trim((string) $request->query('pertanyaan', ''));
 
         return view('validator.buatfaq', compact(
             'newFaqId',
             'tags',
             'daftarPustaka',
             'allFaqs',
-            'selectedExistingFaq'
+            'selectedExistingFaq',
+            'prefillPertanyaan'
         ));
     }
 
@@ -1279,7 +1664,7 @@ class ValidatorFaqController extends Controller
         $latest = $faq->latest_version;
         $st = $latest ? strtolower((string) $latest->status) : 'draf';
 
-        if ($isUnitVal && $st === 'menunggu validasi admik') {
+        if ($isUnitVal && in_array($st, ['menunggu validasi admik', 'diterima'], true)) {
             return redirect()->route('validator.unit.daftarFAQ')
                 ->with('error', "FAQ {$faq->id} sedang ditinjau oleh Validator Admik dan terkunci sementara.");
         }
@@ -1299,14 +1684,15 @@ class ValidatorFaqController extends Controller
             $allFaqsQuery->where('tDirektorat_id', Auth::user()?->getEffectiveDirektoratId() ?? 1);
         }
         $allFaqs = $allFaqsQuery->get();
-        $forceNewVersion = in_array($st, ['diterima', 'terbit', 'approved', 'active'], true);
+        $isInPlaceEdit   = $isUnitVal && $latest && in_array($st, ['ditolak', 'rejected', 'menunggu validasi unit', 'draf', 'draft'], true);
+        $forceNewVersion = !$isInPlaceEdit && in_array($st, ['diterima', 'terbit', 'approved', 'active'], true);
 
         return view('validator.buatfaq', [
             'faq'             => $faq,
             'isEdit'          => true,
             'forceNewVersion' => $forceNewVersion,
             'newFaqId'        => $faq->id,
-            'nextVersionId'   => $faq->generateNextVersionId(),
+            'nextVersionId'   => $isInPlaceEdit ? $latest->id : $faq->generateNextVersionId(),
             'latestVersion'   => $latest,
             'tags'            => $tags,
             'daftarPustaka'   => $daftarPustaka,
@@ -1516,7 +1902,7 @@ class ValidatorFaqController extends Controller
 
             $latest = $faq->latest_version;
             $currentSt = $latest ? strtolower((string) $latest->status) : 'draf';
-            if ($isUnitVal && $currentSt === 'menunggu validasi admik') {
+            if ($isUnitVal && in_array($currentSt, ['menunggu validasi admik', 'diterima'], true)) {
                 DB::rollBack();
                 return redirect()->route('validator.unit.daftarFAQ')
                     ->with('error', "FAQ {$faq->id} sedang ditinjau oleh Validator Admik dan terkunci sementara.");
@@ -1573,14 +1959,13 @@ class ValidatorFaqController extends Controller
                 $pustakaId = $this->resolveOrCreateLinkPustaka((string) $request->sumber_link, $ownDirId, true)->id;
             }
 
-            $targetStatus   = $isUnitVal ? 'Menunggu Validasi Admik' : 'Diterima';
-            $savedVersionId = $faq->generateNextVersionId();
+            $targetStatus  = $isUnitVal ? 'Menunggu Validasi Admik' : 'Diterima';
+            $isInPlaceEdit = $isUnitVal && $latest && in_array($currentSt, ['ditolak', 'rejected', 'menunggu validasi unit', 'draf', 'draft'], true);
 
-            FaqVersion::updateOrCreate(
-                ['id' => $savedVersionId],
-                [
+            if ($isInPlaceEdit) {
+                $savedVersionId = $latest->id;
+                $latest->update([
                     'tDaftarPustakas_id' => $pustakaId,
-                    'tFaqs_id'           => $faq->id,
                     'id_validator'       => $validatorId,
                     'pertanyaan_draf'    => ($holdDraftMetadata && $cleanPertanyaan !== trim((string) $faq->pertanyaan)) ? $cleanPertanyaan : null,
                     'jawaban'            => $request->jawaban,
@@ -1589,18 +1974,48 @@ class ValidatorFaqController extends Controller
                     'status'             => $targetStatus,
                     'rejected_by_stage'  => null,
                     'catatan'            => null,
-                ]
-            );
+                    'updated_at'         => now(),
+                ]);
+            } else {
+                $savedVersionId = $faq->generateNextVersionId();
+                FaqVersion::updateOrCreate(
+                    ['id' => $savedVersionId],
+                    [
+                        'tDaftarPustakas_id' => $pustakaId,
+                        'tFaqs_id'           => $faq->id,
+                        'id_validator'       => $validatorId,
+                        'pertanyaan_draf'    => ($holdDraftMetadata && $cleanPertanyaan !== trim((string) $faq->pertanyaan)) ? $cleanPertanyaan : null,
+                        'jawaban'            => $request->jawaban,
+                        'jawaban_sebelumnya' => null,
+                        'tags_draf'          => ($holdDraftMetadata && !empty($uniqueTagIds)) ? $uniqueTagIds : null,
+                        'status'             => $targetStatus,
+                        'rejected_by_stage'  => null,
+                        'catatan'            => null,
+                    ]
+                );
+            }
+
+            $logAksi = 'ajukan';
+            $logNote = $isUnitVal
+                ? 'Diperbarui oleh Validator Unit dan diteruskan ke Validator Admik.'
+                : 'Diperbarui langsung oleh Validator Admik (Siap Terbit).';
+            if ($isInPlaceEdit) {
+                if (in_array($currentSt, ['ditolak', 'rejected'], true)) {
+                    $logAksi = 'revisi';
+                    $logNote = 'Direvisi oleh Validator Unit dan diajukan ulang ke Validator Admik.';
+                } elseif ($currentSt === 'menunggu validasi unit') {
+                    $logAksi = 'setujui';
+                    $logNote = 'Disunting & disetujui di tahap Unit (' . $faq->unit_name . ') dan diteruskan ke Validator Admik.';
+                }
+            }
 
             FaqValidasiLog::record(
                 $faq->id,
                 $savedVersionId,
                 $isUnitVal ? 'unit' : 'admik',
-                'ajukan',
+                $logAksi,
                 $validatorId,
-                $isUnitVal
-                    ? 'Diperbarui oleh Validator Unit dan diteruskan ke Validator Admik.'
-                    : 'Diperbarui langsung oleh Validator Admik (Siap Terbit).'
+                $logNote
             );
 
             FaqVersion::where('tFaqs_id', $faq->id)

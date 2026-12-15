@@ -86,6 +86,7 @@ class FaqValidasiLog extends Model
             'pengajuan:revisi'    => 'Direvisi & Diajukan Ulang oleh Data Entry',
             'unit:ajukan'         => 'Dibuat oleh Validator Unit & Diteruskan ke Admik',
             'unit:setujui'        => 'Disetujui oleh Validator Unit' . ($actorUnit ? " ({$actorUnit})" : ''),
+            'unit:revisi'         => 'Direvisi oleh Validator Unit' . ($actorUnit ? " ({$actorUnit})" : '') . ' & Diajukan Ulang ke Admik',
             'unit:tolak'          => 'Ditolak oleh Validator Unit' . ($actorUnit ? " ({$actorUnit})" : ''),
             'admik:ajukan'        => 'Dibuat Langsung oleh Validator Admik (Siap Terbit)',
             'admik:setujui'       => $isSuperAdmin ? 'Disetujui ke Siap Terbit (Override Super Admin)' : 'Disetujui oleh Validator Admik (Diterima)',

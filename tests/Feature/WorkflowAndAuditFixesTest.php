@@ -413,7 +413,7 @@ class WorkflowAndAuditFixesTest extends TestCase
 
         $this->assertSame('Terkunci Admik', $faqAdmik->fresh()->pertanyaan);
 
-        // 2. Validator Unit boleh hapus FAQ unitnya sendiri, tapi 403 untuk unit lain
+        // 2. Validator Unit ditolak 403 untuk unit lain, terlindungi pada Menunggu Validasi Admik, namun boleh hapus Ditolak unit sendiri
         $faqPusat = Faq::create(['id' => 'FAQ-0002', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'Milik Pusat']);
         $faqPusat->tags()->sync([$tag->id]);
         FaqVersion::create(['id' => 'FAQ-0002-V1', 'tFaqs_id' => 'FAQ-0002', 'jawaban' => '<p>Pusat</p>', 'status' => 'Draf', 'is_latest' => true]);
@@ -425,8 +425,18 @@ class WorkflowAndAuditFixesTest extends TestCase
         $this->actingAs($this->validatorUnit)
             ->delete(route('validator.unit.faq.destroy', 'FAQ-0001'))
             ->assertRedirect()
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('tfaqs', ['id' => 'FAQ-0001']);
+
+        $faqUnitRejected = Faq::create(['id' => 'FAQ-0004', 'id_dataentry' => $this->dataEntryUnit->id, 'tDirektorat_id' => 2, 'pertanyaan' => 'Ditolak Unit Sendiri']);
+        $faqUnitRejected->tags()->sync([$tag->id]);
+        FaqVersion::create(['id' => 'FAQ-0004-V1', 'tFaqs_id' => 'FAQ-0004', 'jawaban' => '<p>Ditolak</p>', 'status' => 'Ditolak', 'is_latest' => true]);
+
+        $this->actingAs($this->validatorUnit)
+            ->delete(route('validator.unit.faq.destroy', 'FAQ-0004'))
+            ->assertRedirect()
             ->assertSessionHas('success');
-        $this->assertDatabaseMissing('tfaqs', ['id' => 'FAQ-0001']);
+        $this->assertDatabaseMissing('tfaqs', ['id' => 'FAQ-0004']);
 
         // 3. Validator Admik diblokir melompati Draf -> Terbit lewat updateStatus
         $this->actingAs($this->validatorAdmik)

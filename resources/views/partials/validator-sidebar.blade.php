@@ -7,6 +7,23 @@
     $sbPrefix  = $isUnitVal ? 'validator.unit.' : 'validator.';
     $sbUnitLabel = $sbUser ? $sbUser->getUnitName() : 'Direktorat Akademik';
     $activeKey = $activeMenu ?? '';
+    $unitPendingCount = 0;
+    if ($isUnitVal && $sbUser) {
+        if (isset($unitQueueBadgeCount)) {
+            $unitPendingCount = (int) $unitQueueBadgeCount;
+        } else {
+            try {
+                $sbCounts = \App\Models\Faq::countLatestByStatus(
+                    ['Menunggu Validasi Unit'],
+                    null,
+                    $sbUser->getEffectiveDirektoratId()
+                );
+                $unitPendingCount = (int) ($sbCounts['Menunggu Validasi Unit'] ?? 0);
+            } catch (\Throwable $e) {
+                $unitPendingCount = 0;
+            }
+        }
+    }
 @endphp
 <aside class="sidebar" id="sidebar">
     <div>
@@ -24,6 +41,12 @@
 
         <!-- Navigation Links -->
         <nav class="nav flex-column">
+            @if($isUnitVal)
+                <a href="{{ route('validator.unit.dashboard') }}" class="nav-link-custom {{ $activeKey === 'dashboard' ? 'active' : '' }}">
+                    <i class="bi bi-grid"></i>
+                    <span>Dashboard</span>
+                </a>
+            @endif
             <a href="{{ route($sbPrefix . 'daftarFAQ') }}" class="nav-link-custom {{ $activeKey === 'daftarFAQ' ? 'active' : '' }}">
                 <i class="bi bi-journal-text"></i>
                 <span>Daftar FAQ</span>
@@ -31,6 +54,9 @@
             <a href="{{ route($sbPrefix . 'validasiFAQ') }}" class="nav-link-custom {{ $activeKey === 'validasiFAQ' ? 'active' : '' }}">
                 <i class="bi bi-list-check"></i>
                 <span>{{ $isUnitVal ? 'Validasi FAQ Unit' : 'Validasi FAQ' }}</span>
+                @if($isUnitVal && $unitPendingCount > 0)
+                    <span class="ms-auto badge rounded-pill tabular-nums" style="background-color: var(--brand-maroon, #85172C); color: #FFFFFF; font-size: 0.68rem; padding: 0.22rem 0.5rem;">{{ $unitPendingCount }}</span>
+                @endif
             </a>
             <a href="{{ route($sbPrefix . 'buatfaq') }}" class="nav-link-custom {{ $activeKey === 'buatfaq' ? 'active' : '' }}">
                 <i class="bi bi-plus-lg"></i>

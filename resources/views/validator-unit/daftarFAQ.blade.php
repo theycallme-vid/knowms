@@ -194,7 +194,10 @@
 
 <div class="d-flex">
     <!-- Sidebar Dinamis Validator Unit -->
-    @include('partials.validator-sidebar', ['activeMenu' => 'daftarFAQ'])
+    @include('partials.validator-sidebar', [
+        'activeMenu'          => 'daftarFAQ',
+        'unitQueueBadgeCount' => $totalWaitingUnit ?? 0,
+    ])
 
     <!-- Overlay mobile -->
     <div class="d-lg-none position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-25 d-none"
@@ -291,9 +294,9 @@
                 </div>
             </div>
 
-            <!-- 5 Kotak Statistik Unit Sendiri -->
+            <!-- 5 Kotak Statistik Unit Sendiri (Dapat Diklik untuk Filter Cepat) -->
             <div class="stat-grid-5 mb-4">
-                <div class="stat-card-compact">
+                <a href="{{ route('validator.unit.daftarFAQ') }}" class="stat-card-compact">
                     <div class="stat-icon" style="background-color:#EFF6FF; color:#2563EB;">
                         <i class="bi bi-journal-text"></i>
                     </div>
@@ -301,9 +304,9 @@
                         <div class="stat-label">Total FAQ Unit</div>
                         <div class="stat-value">{{ $totalFaq }}</div>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card-compact">
+                <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Terbit']) }}" class="stat-card-compact">
                     <div class="stat-icon" style="background-color:#ECFDF5; color:#059669;">
                         <i class="bi bi-lightning-charge-fill"></i>
                     </div>
@@ -311,9 +314,9 @@
                         <div class="stat-label">Terbit</div>
                         <div class="stat-value">{{ $totalAktif }}</div>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card-compact">
+                <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Diterima']) }}" class="stat-card-compact">
                     <div class="stat-icon" style="background-color:#EDE9FE; color:#7C3AED;">
                         <i class="bi bi-check2-circle"></i>
                     </div>
@@ -321,19 +324,20 @@
                         <div class="stat-label">Diterima Admik</div>
                         <div class="stat-value">{{ $totalApproved }}</div>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card-compact">
+                <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Menunggu Validasi']) }}" class="stat-card-compact">
                     <div class="stat-icon" style="background-color:#FFFBEB; color:#D97706;">
                         <i class="bi bi-hourglass-split"></i>
                     </div>
                     <div>
                         <div class="stat-label">Menunggu Validasi</div>
                         <div class="stat-value">{{ $totalSubmitted }}</div>
+                        <div class="fs-11 text-muted mt-0.5 tabular-nums">{{ $totalWaitingUnit ?? 0 }} Unit &middot; {{ $totalWaitingAdmik ?? 0 }} ADMIK</div>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card-compact">
+                <a href="{{ route('validator.unit.daftarFAQ', ['status' => 'Ditolak']) }}" class="stat-card-compact">
                     <div class="stat-icon" style="background-color:#FEF2F2; color:#DC2626;">
                         <i class="bi bi-x-circle"></i>
                     </div>
@@ -341,7 +345,7 @@
                         <div class="stat-label">Ditolak</div>
                         <div class="stat-value">{{ $totalRejected ?? 0 }}</div>
                     </div>
-                </div>
+                </a>
             </div>
 
             <!-- Main Table Card -->
@@ -372,24 +376,76 @@
 
                 <!-- Filter Bar -->
                 @include('partials.daftar-faq-filter-bar', [
-                    'actionRoute'      => route('validator.unit.daftarFAQ'),
-                    'kataKunciOptions' => $kataKunciOptions ?? collect(),
-                    'direktorats'      => $direktorats ?? collect(),
-                    'showUnitFilter'   => ($activeScope === 'publik'),
-                    'hideStatusFilter' => ($activeScope === 'publik'),
-                    'scopeInput'       => $activeScope,
+                    'actionRoute'         => route('validator.unit.daftarFAQ'),
+                    'kataKunciOptions'    => $kataKunciOptions ?? collect(),
+                    'direktorats'         => $direktorats ?? collect(),
+                    'showUnitFilter'      => ($activeScope === 'publik'),
+                    'hideStatusFilter'    => ($activeScope === 'publik'),
+                    'scopeInput'          => $activeScope,
+                    'showInteractionSort' => true,
                 ])
+
+                @php
+                    $currentSort      = (string) request('sort', 'terbaru');
+                    $sortUrl          = fn (string $targetSort) => route('validator.unit.daftarFAQ', array_merge(
+                        request()->except(['sort', 'page']),
+                        ['scope' => $activeScope, 'sort' => $targetSort]
+                    ));
+                    $nextKodeSort     = $currentSort === 'kode_desc'     ? 'kode_asc'     : 'kode_desc';
+                    $nextQSort        = $currentSort === 'az'            ? 'za'           : 'az';
+                    $nextViewsSort    = $currentSort === 'views_desc'    ? 'views_asc'    : 'views_desc';
+                    $nextLikesSort    = $currentSort === 'likes_desc'    ? 'likes_asc'    : 'likes_desc';
+                    $nextDislikesSort = $currentSort === 'dislikes_desc' ? 'dislikes_asc' : 'dislikes_desc';
+                @endphp
 
                 <!-- Table -->
                 <div class="table-responsive">
                     <table class="faq-table">
                         <thead>
                             <tr>
-                                <th style="width:115px;">Kode / Versi</th>
-                                <th>Pertanyaan</th>
-                                <th style="width:185px;">Unit</th>
-                                <th style="width:225px;">Status</th>
-                                <th style="width:195px;" class="text-end pe-4">Aksi</th>
+                                <th style="width:115px;">
+                                    <a href="{{ $sortUrl($nextKodeSort) }}"
+                                       class="faq-sort-btn text-decoration-none {{ in_array($currentSort, ['kode_asc', 'kode_desc'], true) ? 'active' : '' }}"
+                                       title="Urutkan berdasarkan kode FAQ">
+                                        Kode / Versi
+                                        <i class="bi {{ $currentSort === 'kode_asc' ? 'bi-sort-up' : ($currentSort === 'kode_desc' ? 'bi-sort-down' : 'bi-arrow-down-up opacity-50') }} ms-1"></i>
+                                    </a>
+                                </th>
+                                <th>
+                                    <a href="{{ $sortUrl($nextQSort) }}"
+                                       class="faq-sort-btn text-decoration-none {{ in_array($currentSort, ['az', 'za'], true) ? 'active' : '' }}"
+                                       title="Urutkan pertanyaan A-Z / Z-A">
+                                        Pertanyaan
+                                        <i class="bi {{ $currentSort === 'az' ? 'bi-sort-alpha-down' : ($currentSort === 'za' ? 'bi-sort-alpha-up' : 'bi-arrow-down-up opacity-50') }} ms-1"></i>
+                                    </a>
+                                </th>
+                                <th style="width:170px;">Unit</th>
+                                <th style="width:195px;">Status</th>
+                                <th style="width:86px;" class="text-center">
+                                    <a href="{{ $sortUrl($nextViewsSort) }}"
+                                       class="faq-sort-btn text-decoration-none justify-content-center w-100 {{ in_array($currentSort, ['views_desc', 'views_asc'], true) ? 'active' : '' }}"
+                                       title="Urutkan berdasarkan jumlah views">
+                                        Views
+                                        <i class="bi {{ $currentSort === 'views_desc' ? 'bi-sort-down' : ($currentSort === 'views_asc' ? 'bi-sort-up' : 'bi-arrow-down-up opacity-50') }} ms-1"></i>
+                                    </a>
+                                </th>
+                                <th style="width:80px;" class="text-center">
+                                    <a href="{{ $sortUrl($nextLikesSort) }}"
+                                       class="faq-sort-btn text-decoration-none justify-content-center w-100 {{ in_array($currentSort, ['likes_desc', 'likes_asc'], true) ? 'active' : '' }}"
+                                       title="Urutkan berdasarkan jumlah like">
+                                        Like
+                                        <i class="bi {{ $currentSort === 'likes_desc' ? 'bi-sort-down' : ($currentSort === 'likes_asc' ? 'bi-sort-up' : 'bi-arrow-down-up opacity-50') }} ms-1"></i>
+                                    </a>
+                                </th>
+                                <th style="width:92px;" class="text-center">
+                                    <a href="{{ $sortUrl($nextDislikesSort) }}"
+                                       class="faq-sort-btn text-decoration-none justify-content-center w-100 {{ in_array($currentSort, ['dislikes_desc', 'dislikes_asc'], true) ? 'active' : '' }}"
+                                       title="Urutkan berdasarkan jumlah dislike">
+                                        Dislike
+                                        <i class="bi {{ $currentSort === 'dislikes_desc' ? 'bi-sort-down' : ($currentSort === 'dislikes_asc' ? 'bi-sort-up' : 'bi-arrow-down-up opacity-50') }} ms-1"></i>
+                                    </a>
+                                </th>
+                                <th style="width:185px;" class="text-end pe-4">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -453,6 +509,8 @@
                                     <td>
                                         @php
                                             $schedInfoDaftar = ($status === 'Diterima' && $latestVersion) ? $latestVersion->getPublishScheduleInfo() : null;
+                                            $verUpdatedRef   = $latestVersion?->updated_at ?? $latestVersion?->created_at ?? $faq->updated_at;
+                                            $isStalePublished = $status === 'Terbit' && $verUpdatedRef && $verUpdatedRef->diffInDays(now()) >= 180;
                                         @endphp
                                         @if($status === 'Diterima' && !empty($schedInfoDaftar['is_scheduled']))
                                             <div class="status-cell-stack">
@@ -467,11 +525,39 @@
                                                 @endif
                                             </div>
                                         @else
-                                            <span class="badge-status {{ $statusClass }}" style="{{ $status === 'Menunggu Validasi Unit' ? 'background-color:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE;' : '' }}">
-                                                <i class="bi {{ $statusIcon }}"></i>
-                                                {{ $statusLabel }}
-                                            </span>
+                                            <div class="status-cell-stack">
+                                                <span class="badge-status {{ $statusClass }}" style="{{ $status === 'Menunggu Validasi Unit' ? 'background-color:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE;' : '' }}">
+                                                    <i class="bi {{ $statusIcon }}"></i>
+                                                    {{ $statusLabel }}
+                                                </span>
+                                                @if($isStalePublished)
+                                                    <span class="status-subnote" style="color: #B45309; font-weight: 600;">
+                                                        <i class="bi bi-clock-history me-1"></i>Perlu tinjau (&gt;6 bln)
+                                                    </span>
+                                                @endif
+                                            </div>
                                         @endif
+                                    </td>
+
+                                    @php
+                                        $vCount = (int) ($faq->views_count ?? 0);
+                                        $lCount = (int) ($faq->likes_count ?? 0);
+                                        $dCount = (int) ($faq->dislikes_count ?? 0);
+                                    @endphp
+                                    <td class="text-center fw-semibold fs-13 tabular-nums text-dark" title="Total dilihat: {{ number_format($vCount, 0, ',', '.') }}">
+                                        <span style="{{ in_array($currentSort, ['views_desc', 'views_asc'], true) ? 'color: #85172C; font-weight: 700;' : '' }}">
+                                            <i class="bi bi-eye text-secondary me-1"></i>{{ number_format($vCount, 0, ',', '.') }}
+                                        </span>
+                                    </td>
+                                    <td class="text-center fw-semibold fs-13 tabular-nums {{ $lCount > 0 ? 'text-success' : 'text-muted' }}" title="Total like: {{ number_format($lCount, 0, ',', '.') }}">
+                                        <span style="{{ in_array($currentSort, ['likes_desc', 'likes_asc'], true) ? 'font-weight: 700;' : '' }}">
+                                            <i class="bi bi-hand-thumbs-up me-1"></i>{{ number_format($lCount, 0, ',', '.') }}
+                                        </span>
+                                    </td>
+                                    <td class="text-center fs-13 tabular-nums {{ $dCount > 0 ? 'fw-bold text-danger' : 'fw-semibold text-muted' }}" title="Total dislike: {{ number_format($dCount, 0, ',', '.') }}">
+                                        <span style="{{ in_array($currentSort, ['dislikes_desc', 'dislikes_asc'], true) ? 'font-weight: 700;' : '' }}">
+                                            <i class="bi {{ $dCount > 0 ? 'bi-hand-thumbs-down-fill' : 'bi-hand-thumbs-down' }} me-1"></i>{{ number_format($dCount, 0, ',', '.') }}
+                                        </span>
                                     </td>
 
                                     <td class="text-end pe-4">
@@ -484,15 +570,23 @@
                                                 <span class="badge rounded-pill bg-light text-secondary border" style="font-size:0.7rem;padding:0.35rem 0.65rem;" title="FAQ terbit lintas unit bersifat Read-Only">
                                                     <i class="bi bi-lock-fill me-1"></i>Read-Only
                                                 </span>
-                                            @elseif(in_array($stValLower, ['terbit', 'active'], true))
-                                                <a href="{{ route('validator.unit.faq.edit', $faq->id) }}" class="btn-action btn-action-edit text-decoration-none" title="Ubah / Buat Versi Baru ({{ $nextVerId }})">
-                                                    <i class="bi bi-pencil"></i> Ubah
+                                            @elseif(in_array($stValLower, ['terbit', 'active', 'ditolak', 'rejected', 'menunggu validasi unit'], true))
+                                                @php
+                                                    $isReviseAction = in_array($stValLower, ['ditolak', 'rejected'], true);
+                                                    $editBtnTitle = $isReviseAction
+                                                        ? 'Revisi & Ajukan Ulang ke Admik'
+                                                        : ($stValLower === 'menunggu validasi unit'
+                                                            ? 'Ubah & Teruskan ke Admik'
+                                                            : "Ubah / Buat Versi Baru ({$nextVerId})");
+                                                @endphp
+                                                <a href="{{ route('validator.unit.faq.edit', $faq->id) }}" class="btn-action btn-action-edit text-decoration-none" title="{{ $editBtnTitle }}">
+                                                    <i class="bi bi-pencil"></i> {{ $isReviseAction ? 'Revisi' : 'Ubah' }}
                                                 </a>
                                             @else
                                                 <button type="button"
                                                         class="btn-action btn-action-edit action-icon-disabled"
                                                         style="opacity: 0.45; cursor: not-allowed; background-color: #F1F5F9; color: #94A3B8; border-color: #CBD5E1;"
-                                                        title="Terkunci — Tombol Ubah aktif setelah FAQ berstatus Terbit"
+                                                        title="Terkunci — FAQ sedang diproses oleh Validator Admik"
                                                         disabled>
                                                     <i class="bi bi-pencil"></i> Ubah
                                                 </button>
@@ -502,7 +596,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="text-center py-5">
+                                    <td colspan="8" class="text-center py-5">
                                         <div class="d-flex flex-column align-items-center gap-2 text-muted">
                                             <i class="bi bi-journal-x fs-1 opacity-30"></i>
                                             <div class="fw-semibold fs-14">Belum ada FAQ ditemukan</div>

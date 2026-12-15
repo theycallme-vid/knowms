@@ -1796,7 +1796,7 @@ class PenggunaAksesController extends Controller
                 $users = $userQuery
                     ->where(function ($q) use ($ownDirId, $callerId) {
                         $q->where(function ($sub) use ($ownDirId) {
-                            $sub->where('tRoles_id', 2)
+                            $sub->whereIn('tRoles_id', [2, 3])
                                 ->where('tDirektorat_id', $ownDirId);
                         })
                         ->orWhere('id', $callerId);

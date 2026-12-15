@@ -411,7 +411,11 @@
             </div>
             <div class="kms-modal-footer justify-content-between" style="padding: 0.9rem 1.4rem;">
                 <button type="button" class="btn-kms-cancel" data-bs-dismiss="modal">Tutup</button>
-                <div class="d-flex gap-2">
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="#" id="modalBtnEdit" class="btn-action-pill" style="background-color:#F8FAFC;color:#334155;border:1px solid #CBD5E1;text-decoration:none;">
+                        <i class="bi bi-pencil"></i>
+                        <span>Ubah</span>
+                    </a>
                     <button type="button" class="btn-action-pill btn-pill-approved" id="modalBtnApprove">
                         <i class="bi bi-check2"></i>
                         <span>Setujui &amp; Teruskan ke Admik</span>
@@ -778,6 +782,11 @@
             } else {
                 btnEl.classList.add('d-none');
             }
+        }
+
+        const editBtn = document.getElementById('modalBtnEdit');
+        if (editBtn) {
+            editBtn.href = `{{ url('/validator-unit/faq') }}/${encodeURIComponent(id)}/edit`;
         }
 
         const approveBtn = document.getElementById('modalBtnApprove');

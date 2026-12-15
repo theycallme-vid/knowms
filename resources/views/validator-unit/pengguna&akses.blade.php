@@ -210,7 +210,7 @@
                             </select>
                         @else
                             <span class="badge rounded-pill px-3 py-2 fs-12 fw-semibold" style="background-color:#FCEEEF;color:#85172C;border:1px solid #F3C5CE;">
-                                <i class="bi bi-building me-1"></i>Unit Terkunci: {{ $callerUnitName }} (Hanya Data Entry)
+                                <i class="bi bi-building me-1"></i>Unit Terkunci: {{ $callerUnitName }} (Kelola Data Entry &middot; Validator Read-Only)
                             </span>
                         @endif
                     </div>
@@ -309,6 +309,20 @@
                                             </span>
                                         @elseif($isCurrentAdmin)
                                             <div class="d-inline-flex align-items-center gap-2">
+                                                <button type="button"
+                                                        class="btn-action"
+                                                        style="background-color: #FFFFFF; color: #334155; border: 1px solid #CBD5E1;"
+                                                        title="Lihat Detail Pengguna"
+                                                        onclick="openViewUserModal(this)">
+                                                    <i class="bi bi-eye"></i>
+                                                    <span>Lihat</span>
+                                                </button>
+                                            </div>
+                                        @elseif($isValidatorUnit && (int) $u->tRoles_id === 3)
+                                            <div class="d-inline-flex align-items-center gap-2">
+                                                <span class="badge bg-light text-muted border fs-11 px-2 py-1" title="Sesama Validator Unit bersifat Read-Only">
+                                                    <i class="bi bi-lock-fill me-1"></i>Read-Only
+                                                </span>
                                                 <button type="button"
                                                         class="btn-action"
                                                         style="background-color: #FFFFFF; color: #334155; border: 1px solid #CBD5E1;"
@@ -1029,8 +1043,11 @@
         deleteForm.setAttribute('data-target-name', nama);
 
         const isLastSuperAdmin = (roleId === 1 && currentActiveSuperAdmins <= 1);
-        toggleBtn.disabled = (isCurrent && isActive);
-        deleteBtn.disabled = (isCurrent || isLastSuperAdmin);
+        const isReadOnlyPeer = ({{ $isValidatorUnit ? 'true' : 'false' }} && roleId === 3);
+        toggleForm.classList.toggle('d-none', isReadOnlyPeer);
+        deleteForm.classList.toggle('d-none', isReadOnlyPeer);
+        toggleBtn.disabled = (isCurrent && isActive) || isReadOnlyPeer;
+        deleteBtn.disabled = (isCurrent || isLastSuperAdmin || isReadOnlyPeer);
 
         new bootstrap.Modal(document.getElementById('modalLihatPengguna')).show();
     }
