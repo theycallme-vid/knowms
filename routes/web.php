@@ -127,8 +127,7 @@ Route::middleware(['auth', 'role:Validator', 'validator.scope:pusat'])->prefix('
     Route::post('/faq/{id}/approve', [ValidatorFaqController::class, 'approve'])->name('faq.approve');
     Route::post('/faq/{id}/reject', [ValidatorFaqController::class, 'reject'])->name('faq.reject');
 
-    Route::get('/dashboard', [PenggunaAksesController::class, 'dashboard'])->name('dashboard');
-    Route::get('/dashboard/explorer', [PenggunaAksesController::class, 'dashboardExplorer'])->name('dashboard.explorer');
+    Route::get('/dashboard', [ValidatorFaqController::class, 'dashboard'])->name('dashboard');
 
     // Halaman Validasi FAQ Tahap 2 (Admik) + Aksi Approve, Reject, Massal Approve & Publish
     Route::get('/validasi-faq', [ValidatorFaqController::class, 'validasiFaq'])->name('validasiFAQ');

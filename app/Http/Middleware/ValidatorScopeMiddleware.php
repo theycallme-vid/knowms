@@ -31,7 +31,7 @@ class ValidatorScopeMiddleware
 
         if ($scope === 'unit' && $user->isPusat()) {
             if ($request->isMethod('GET') && !$request->expectsJson() && !$request->ajax()) {
-                return redirect()->route('validator.daftarFAQ');
+                return redirect()->route('validator.dashboard');
             }
             abort(403, 'Akses ditolak: Halaman ini khusus untuk Validator Unit / Fakultas.');
         }

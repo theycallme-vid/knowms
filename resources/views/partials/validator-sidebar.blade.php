@@ -7,20 +7,33 @@
     $sbPrefix  = $isUnitVal ? 'validator.unit.' : 'validator.';
     $sbUnitLabel = $sbUser ? $sbUser->getUnitName() : 'Direktorat Akademik';
     $activeKey = $activeMenu ?? '';
-    $unitPendingCount = 0;
-    if ($isUnitVal && $sbUser) {
-        if (isset($unitQueueBadgeCount)) {
-            $unitPendingCount = (int) $unitQueueBadgeCount;
+    $validasiBadgeCount = 0;
+    if ($sbUser) {
+        if ($isUnitVal) {
+            if (isset($unitQueueBadgeCount)) {
+                $validasiBadgeCount = (int) $unitQueueBadgeCount;
+            } else {
+                try {
+                    $sbCounts = \App\Models\Faq::countLatestByStatus(
+                        ['Menunggu Validasi Unit'],
+                        null,
+                        $sbUser->getEffectiveDirektoratId()
+                    );
+                    $validasiBadgeCount = (int) ($sbCounts['Menunggu Validasi Unit'] ?? 0);
+                } catch (\Throwable $e) {
+                    $validasiBadgeCount = 0;
+                }
+            }
         } else {
-            try {
-                $sbCounts = \App\Models\Faq::countLatestByStatus(
-                    ['Menunggu Validasi Unit'],
-                    null,
-                    $sbUser->getEffectiveDirektoratId()
-                );
-                $unitPendingCount = (int) ($sbCounts['Menunggu Validasi Unit'] ?? 0);
-            } catch (\Throwable $e) {
-                $unitPendingCount = 0;
+            if (isset($admikQueueBadgeCount)) {
+                $validasiBadgeCount = (int) $admikQueueBadgeCount;
+            } else {
+                try {
+                    $sbCounts = \App\Models\Faq::countLatestByStatus(['Menunggu Validasi Admik']);
+                    $validasiBadgeCount = (int) ($sbCounts['Menunggu Validasi Admik'] ?? 0);
+                } catch (\Throwable $e) {
+                    $validasiBadgeCount = 0;
+                }
             }
         }
     }
@@ -52,8 +65,8 @@
             <a href="{{ route($sbPrefix . 'validasiFAQ') }}" class="nav-link-custom {{ $activeKey === 'validasiFAQ' ? 'active' : '' }}">
                 <i class="bi bi-list-check"></i>
                 <span>{{ $isUnitVal ? 'Validasi FAQ Unit' : 'Validasi FAQ' }}</span>
-                @if($isUnitVal && $unitPendingCount > 0)
-                    <span class="ms-auto badge rounded-pill tabular-nums" style="background-color: var(--brand-maroon, #85172C); color: #FFFFFF; font-size: 0.68rem; padding: 0.22rem 0.5rem;">{{ $unitPendingCount }}</span>
+                @if($validasiBadgeCount > 0)
+                    <span class="ms-auto badge rounded-pill tabular-nums" style="background-color: var(--brand-maroon, #85172C); color: #FFFFFF; font-size: 0.68rem; padding: 0.22rem 0.5rem;">{{ $validasiBadgeCount }}</span>
                 @endif
             </a>
             <a href="{{ route($sbPrefix . 'buatfaq') }}" class="nav-link-custom {{ $activeKey === 'buatfaq' ? 'active' : '' }}">

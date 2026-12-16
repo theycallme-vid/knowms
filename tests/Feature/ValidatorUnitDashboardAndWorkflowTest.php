@@ -249,7 +249,7 @@ class ValidatorUnitDashboardAndWorkflowTest extends TestCase
         ]);
     }
 
-    public function test_login_redirect_sends_validator_unit_to_dashboard_and_admik_to_daftar_faq(): void
+    public function test_login_redirect_sends_validators_to_their_respective_dashboards(): void
     {
         $this->post(route('login.submit'), [
             'email'    => 'valft1@ubaya.ac.id',
@@ -261,7 +261,7 @@ class ValidatorUnitDashboardAndWorkflowTest extends TestCase
         $this->post(route('login.submit'), [
             'email'    => 'admik@ubaya.ac.id',
             'password' => 'secret123',
-        ])->assertRedirect(route('validator.daftarFAQ'));
+        ])->assertRedirect(route('validator.dashboard'));
     }
 
     public function test_validator_unit_dashboard_scopes_metrics_knowledge_gaps_and_logs(): void

@@ -108,7 +108,7 @@ class AuthController extends Controller
         return match ($roleName) {
             'Super Admin' => redirect()->intended(route('admin.dashboard')),
             'Validator'   => redirect()->intended(
-                $user->isValidatorUnit() ? route('validator.unit.dashboard') : route('validator.daftarFAQ')
+                $user->isValidatorUnit() ? route('validator.unit.dashboard') : route('validator.dashboard')
             ),
             'Data Entry'  => redirect()->intended(route('dataentry.daftarFAQ')),
             default       => redirect()->route('login'),
