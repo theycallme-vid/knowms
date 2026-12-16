@@ -19,10 +19,4 @@ class Session extends Model
     {
         return $this->hasMany(LogMahasiswa::class, 'tSession_id');
     }
-
-    /** Form pertanyaan CS dalam sesi ini */
-    public function formPertanyaanCs()
-    {
-        return $this->hasMany(FormPertanyaanCs::class, 'tSession_id');
-    }
 }

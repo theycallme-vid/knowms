@@ -480,10 +480,37 @@ body.sidebar-collapsed .kms-header-logo-sep {
     align-items: center;
     gap: 0.75rem;
     transition: box-shadow 0.2s ease, transform 0.15s ease;
+    text-decoration: none;
+    color: inherit;
 }
 
 .stat-card-compact:hover {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+    color: inherit;
+}
+
+.faq-sort-btn {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-subtle);
+    cursor: pointer;
+    transition: color 0.15s ease;
+    white-space: nowrap;
+}
+
+.faq-sort-btn:hover {
+    color: var(--text-heading);
+}
+
+.faq-sort-btn.active {
+    color: var(--brand-maroon);
 }
 
 .stat-card-compact .stat-icon {

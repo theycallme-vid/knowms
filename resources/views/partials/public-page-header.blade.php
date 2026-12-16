@@ -313,7 +313,7 @@
         <!-- Left: Logo KMS + Search Bar (Seragam dengan FAQ Mahasiswa/Guest) -->
         <div class="navbar-brand-search-group">
             <a href="{{ $homeUrl }}" class="d-flex align-items-center text-decoration-none flex-shrink-0">
-                <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="navbar-logo-img">
+                <img src="{{ asset('images/logo/Logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="navbar-logo-img">
             </a>
 
             <div class="navbar-search-slot">

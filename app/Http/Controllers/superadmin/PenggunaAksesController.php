@@ -29,7 +29,7 @@ class PenggunaAksesController extends Controller
     /**
      * Menampilkan Dashboard Super Admin dengan query agregasi SQL terindeks & zona waktu Jakarta (GMT+7).
      */
-    public function dashboard()
+    public function dashboard(Request $request)
     {
         FaqVersion::ensureIndonesianStatusEnum();
         FaqVersion::processDueScheduledPublications();
@@ -205,9 +205,20 @@ class PenggunaAksesController extends Controller
             $prevWeeklySearches = 0;
             $weeklyDeltaPct = null;
 
-            // 1.1 Celah Pengetahuan: Pencarian Mahasiswa Tanpa Hasil (30 hari terakhir)
-            $zeroResultKeywords = collect();
-            $zeroResultTotal = 0;
+            // 1.1 Celah Pengetahuan: Pencarian Mahasiswa Tanpa Hasil (30 hari terakhir, dapat difilter per Fakultas/Tamu)
+            $gapUnitOptions = ['all' => 'Semua Fakultas & Tamu'];
+            foreach (PortalController::FAKULTAS_MAP as $fCode => $fName) {
+                $gapUnitOptions[(string) $fCode] = $fName;
+            }
+            $gapUnitOptions['GUEST'] = 'Tamu / Pengunjung Umum';
+
+            $reqGapUnit      = trim((string) $request->query('gap_unit', 'all'));
+            $selectedGapUnit = array_key_exists($reqGapUnit, $gapUnitOptions) ? $reqGapUnit : 'all';
+
+            $zeroResultKeywords  = collect();
+            $zeroResultTotal     = 0;
+            $zeroResultCardTotal = 0;
+            $zeroResultBySegment = [];
             $realViewSearchCount = 0;
 
             if (Schema::hasTable('tlogmahasiswa')) {
@@ -241,15 +252,15 @@ class PenggunaAksesController extends Controller
                     ->whereNull('tlogmahasiswa.tFaqs_id')
                     ->where('tlogmahasiswa.hasil', 0)
                     ->where('tlogmahasiswa.waktu_pencarian', '>=', $logWindowStart)
-                    ->selectRaw("LOWER(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_lower")
-                    ->selectRaw("MIN(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_sample")
+                    ->selectRaw("LOWER(TRIM(SUBSTR(COALESCE(tlogmahasiswa.keyword, ''), 1, 120))) as kw_lower")
+                    ->selectRaw("MIN(TRIM(SUBSTR(COALESCE(tlogmahasiswa.keyword, ''), 1, 120))) as kw_sample")
                     ->selectRaw('tsession.kode_fakultas as kode_fakultas')
                     ->selectRaw('COUNT(*) as cnt')
                     ->selectRaw('MAX(tlogmahasiswa.waktu_pencarian) as last_at')
                     ->groupBy('kw_lower', 'tsession.kode_fakultas')
                     ->get();
 
-                $groupedZero = [];
+                $segmentBuckets = ['all' => ['total' => 0, 'keywords' => []]];
                 foreach ($zeroAggRows as $zr) {
                     $cleanKw = trim((string) preg_replace('/\s+/', ' ', (string) ($zr->kw_sample ?? '')));
                     $kwLower = mb_strtolower($cleanKw);
@@ -257,49 +268,77 @@ class PenggunaAksesController extends Controller
                         continue;
                     }
 
-                    $kodeFak = trim((string) ($zr->kode_fakultas ?? ''));
-                    $segLabel = ($kodeFak === '' || strtoupper($kodeFak) === 'GUEST')
-                        ? 'Tamu / Umum'
-                        : PortalController::resolveNamaFakultas($kodeFak);
+                    $kodeFak    = trim((string) ($zr->kode_fakultas ?? ''));
+                    $isGuestSeg = ($kodeFak === '' || strtoupper($kodeFak) === 'GUEST');
+                    $segKey     = $isGuestSeg ? 'GUEST' : substr($kodeFak, 0, 2);
+                    $segLabel   = $isGuestSeg ? 'Tamu / Umum' : PortalController::resolveNamaFakultas($kodeFak);
+
+                    if (!isset($gapUnitOptions[$segKey])) {
+                        $gapUnitOptions[$segKey] = $segLabel;
+                    }
 
                     $tsVal = $zr->last_at ? Carbon::parse($zr->last_at)->timezone('Asia/Jakarta') : $nowJkt;
                     $cnt   = (int) $zr->cnt;
 
-                    if (!isset($groupedZero[$kwLower])) {
-                        $groupedZero[$kwLower] = [
-                            'keyword'  => $cleanKw,
-                            'count'    => 0,
-                            'last_at'  => $tsVal,
-                            'segments' => [],
-                        ];
+                    foreach (['all', $segKey] as $bucketKey) {
+                        if (!isset($segmentBuckets[$bucketKey])) {
+                            $segmentBuckets[$bucketKey] = ['total' => 0, 'keywords' => []];
+                        }
+                        $segmentBuckets[$bucketKey]['total'] += $cnt;
+                        if (!isset($segmentBuckets[$bucketKey]['keywords'][$kwLower])) {
+                            $segmentBuckets[$bucketKey]['keywords'][$kwLower] = [
+                                'keyword'  => $cleanKw,
+                                'count'    => 0,
+                                'last_at'  => $tsVal,
+                                'segments' => [],
+                            ];
+                        }
+                        $segmentBuckets[$bucketKey]['keywords'][$kwLower]['count'] += $cnt;
+                        if ($tsVal->gt($segmentBuckets[$bucketKey]['keywords'][$kwLower]['last_at'])) {
+                            $segmentBuckets[$bucketKey]['keywords'][$kwLower]['last_at'] = $tsVal;
+                        }
+                        $segmentBuckets[$bucketKey]['keywords'][$kwLower]['segments'][$segLabel] =
+                            ($segmentBuckets[$bucketKey]['keywords'][$kwLower]['segments'][$segLabel] ?? 0) + $cnt;
                     }
-
-                    $groupedZero[$kwLower]['count'] += $cnt;
-                    if ($tsVal->gt($groupedZero[$kwLower]['last_at'])) {
-                        $groupedZero[$kwLower]['last_at'] = $tsVal;
-                    }
-                    $groupedZero[$kwLower]['segments'][$segLabel] = ($groupedZero[$kwLower]['segments'][$segLabel] ?? 0) + $cnt;
                 }
 
-                $zeroResultKeywords = collect($groupedZero)
-                    ->sort(function ($a, $b) {
-                        if ($b['count'] !== $a['count']) {
-                            return $b['count'] <=> $a['count'];
-                        }
-                        return $b['last_at']->timestamp <=> $a['last_at']->timestamp;
-                    })
-                    ->take(5)
-                    ->map(function ($item) {
-                        arsort($item['segments']);
-                        $topSeg = (string) (array_key_first($item['segments']) ?? 'Mahasiswa');
-                        return (object) [
-                            'keyword'     => $item['keyword'],
-                            'count'       => $item['count'],
-                            'top_segment' => $topSeg,
-                            'last_label'  => $item['last_at']->translatedFormat('d M, H.i') . ' WIB',
-                        ];
-                    })
-                    ->values();
+                $tagRouteUrl = route('superadmin.katakunci');
+                foreach ($gapUnitOptions as $gKey => $gLabel) {
+                    $bucket = $segmentBuckets[$gKey] ?? ['total' => 0, 'keywords' => []];
+                    $items  = collect($bucket['keywords'])
+                        ->sort(function ($a, $b) {
+                            if ($b['count'] !== $a['count']) {
+                                return $b['count'] <=> $a['count'];
+                            }
+                            return $b['last_at']->timestamp <=> $a['last_at']->timestamp;
+                        })
+                        ->take(5)
+                        ->map(function ($item) use ($tagRouteUrl) {
+                            arsort($item['segments']);
+                            $topSeg = (string) (array_key_first($item['segments']) ?? 'Mahasiswa');
+                            return [
+                                'keyword'     => $item['keyword'],
+                                'count'       => $item['count'],
+                                'top_segment' => $topSeg,
+                                'last_label'  => $item['last_at']->translatedFormat('d M, H.i') . ' WIB',
+                                'search_url'  => route('superadmin.daftarFAQ', ['search' => $item['keyword']]),
+                                'tag_url'     => $tagRouteUrl,
+                            ];
+                        })
+                        ->values()
+                        ->all();
+
+                    $zeroResultBySegment[$gKey] = [
+                        'total' => (int) $bucket['total'],
+                        'label' => $gLabel,
+                        'items' => $items,
+                    ];
+                }
+
+                $selectedGapUnit     = array_key_exists($reqGapUnit, $gapUnitOptions) ? $reqGapUnit : 'all';
+                $activeGapSlice      = $zeroResultBySegment[$selectedGapUnit] ?? ['total' => 0, 'items' => []];
+                $zeroResultKeywords  = collect($activeGapSlice['items'])->map(fn ($it) => (object) $it)->values();
+                $zeroResultCardTotal = (int) $activeGapSlice['total'];
             }
 
             $monthlySearchTotal = $realViewSearchCount + $zeroResultTotal;
@@ -438,6 +477,10 @@ class PenggunaAksesController extends Controller
             $weeklyDeltaPct = null;
             $zeroResultKeywords = collect();
             $zeroResultTotal = 0;
+            $zeroResultCardTotal = 0;
+            $zeroResultBySegment = [];
+            $gapUnitOptions = ['all' => 'Semua Fakultas & Tamu'];
+            $selectedGapUnit = 'all';
             $realViewSearchCount = 0;
             $searchSuccessRate = null;
             $helpfulRate = null;
@@ -506,6 +549,10 @@ class PenggunaAksesController extends Controller
             'initialExplorer',
             'zeroResultKeywords',
             'zeroResultTotal',
+            'zeroResultCardTotal',
+            'zeroResultBySegment',
+            'gapUnitOptions',
+            'selectedGapUnit',
             'realViewSearchCount',
             'searchSuccessRate',
             'helpfulRate',
@@ -662,8 +709,8 @@ class PenggunaAksesController extends Controller
                     // Agregasi langsung di SQL tanpa batas 3.000 baris agar 6 Bulan / Semua Waktu tetap akurat
                     $aggTopicRows = $q
                         ->selectRaw('tlogmahasiswa.jenis_interaksi, tlogmahasiswa.hasil, tlogmahasiswa.tFaqs_id, tsession.kode_fakultas')
-                        ->selectRaw("LOWER(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_lower")
-                        ->selectRaw("MIN(TRIM(LEFT(COALESCE(tlogmahasiswa.keyword, ''), 120))) as kw_sample")
+                        ->selectRaw("LOWER(TRIM(SUBSTR(COALESCE(tlogmahasiswa.keyword, ''), 1, 120))) as kw_lower")
+                        ->selectRaw("MIN(TRIM(SUBSTR(COALESCE(tlogmahasiswa.keyword, ''), 1, 120))) as kw_sample")
                         ->selectRaw('COUNT(*) as cnt')
                         ->groupBy('tlogmahasiswa.jenis_interaksi', 'tlogmahasiswa.hasil', 'tlogmahasiswa.tFaqs_id', 'tsession.kode_fakultas', 'kw_lower')
                         ->get();
@@ -794,7 +841,7 @@ class PenggunaAksesController extends Controller
 
                     // 1 query SQL gabungan menggantikan 2 query JOIN identik
                     $facRows = $q
-                        ->selectRaw("CASE WHEN tsession.kode_fakultas IS NULL OR TRIM(tsession.kode_fakultas) = '' OR UPPER(TRIM(tsession.kode_fakultas)) = 'GUEST' THEN 'GUEST' ELSE LEFT(TRIM(tsession.kode_fakultas), 2) END as fac_code")
+                        ->selectRaw("CASE WHEN tsession.kode_fakultas IS NULL OR TRIM(tsession.kode_fakultas) = '' OR UPPER(TRIM(tsession.kode_fakultas)) = 'GUEST' THEN 'GUEST' ELSE SUBSTR(TRIM(tsession.kode_fakultas), 1, 2) END as fac_code")
                         ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(tlogmahasiswa.jenis_interaksi, '')) = 'zero_result' OR (COALESCE(tlogmahasiswa.jenis_interaksi, '') = '' AND COALESCE(tlogmahasiswa.hasil, 1) = 0) THEN 1 ELSE 0 END) as unanswered_cnt")
                         ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(tlogmahasiswa.jenis_interaksi, '')) = 'zero_result' OR (COALESCE(tlogmahasiswa.jenis_interaksi, '') = '' AND COALESCE(tlogmahasiswa.hasil, 1) = 0) THEN 0 ELSE 1 END) as answered_cnt")
                         ->selectRaw('COUNT(DISTINCT tlogmahasiswa.tSession_id) as sess_cnt')
@@ -1800,7 +1847,7 @@ class PenggunaAksesController extends Controller
                 $users = $userQuery
                     ->where(function ($q) use ($ownDirId, $callerId) {
                         $q->where(function ($sub) use ($ownDirId) {
-                            $sub->where('tRoles_id', 2)
+                            $sub->whereIn('tRoles_id', [2, 3])
                                 ->where('tDirektorat_id', $ownDirId);
                         })
                         ->orWhere('id', $callerId);

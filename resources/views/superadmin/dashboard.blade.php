@@ -313,7 +313,7 @@
                 <div class="col-12 col-xl-5">
                     <div class="card-custom d-flex flex-column justify-content-between">
                         <div>
-                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2.5">
                                 <div>
                                     <h2 class="fw-bold fs-15 text-dark mb-1">Celah pengetahuan mahasiswa</h2>
                                     <div class="text-muted fs-12">Pencarian tanpa jawaban cocok (30 hari terakhir)</div>
@@ -331,48 +331,57 @@
                                 @endif
                             </div>
 
-                            @if(($zeroResultKeywords ?? collect())->isNotEmpty())
-                                <div class="d-flex flex-column gap-2">
-                                    @foreach($zeroResultKeywords as $zg)
-                                        <div class="gap-row">
-                                            <div class="min-w-0 flex-grow-1">
-                                                <div class="fw-semibold fs-13 text-dark text-truncate" title="{{ $zg->keyword }}">&ldquo;{{ $zg->keyword }}&rdquo;</div>
-                                                <div class="fs-11 text-muted d-flex flex-wrap align-items-center gap-1 mt-0.5">
-                                                    <span class="fw-semibold" style="color: var(--brand-maroon);">{{ $zg->count }}&times; dicari</span>
-                                                    <span>&middot;</span>
-                                                    <span class="text-truncate">{{ $zg->top_segment }}</span>
-                                                </div>
-                                            </div>
-                                            <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                                                <a href="{{ route('superadmin.daftarFAQ', ['search' => $zg->keyword]) }}" class="gap-action-chip" title="Cari topik serupa di Daftar FAQ">
-                                                    <i class="bi bi-search"></i>
-                                                    <span>Cek FAQ</span>
-                                                </a>
-                                                <a href="{{ route('superadmin.katakunci') }}" class="gap-action-chip" title="Kelola daftar kata kunci">
-                                                    <i class="bi bi-tag"></i>
-                                                    <span>Tag</span>
-                                                </a>
-                                            </div>
-                                        </div>
+                            <!-- Filter Fakultas / Unit Penanya -->
+                            <div class="mb-3 no-print">
+                                <select id="gapUnitFilterSelect" class="form-select explorer-select w-100" aria-label="Filter asal fakultas atau tamu pada celah pengetahuan" onchange="changeGapUnitFilter(this.value)">
+                                    @foreach(($gapUnitOptions ?? ['all' => 'Semua Fakultas & Tamu']) as $gOptKey => $gOptLabel)
+                                        <option value="{{ $gOptKey }}" {{ ($selectedGapUnit ?? 'all') === (string) $gOptKey ? 'selected' : '' }}>
+                                            Filter Unit/Fakultas: {{ $gOptLabel }}
+                                        </option>
                                     @endforeach
-                                </div>
-                            @else
-                                <div class="rounded-3 p-3 d-flex align-items-start gap-3" style="background-color: #FAF9F5; border: 1px dashed #CBD5E1;">
-                                    <div class="stat-icon" style="width: 38px; height: 38px; background-color: #ECFDF5; color: #059669;">
-                                        <i class="bi bi-check2-circle fs-5"></i>
-                                    </div>
-                                    <div>
-                                        <div class="fw-semibold fs-13 text-dark mb-1">Belum ada pencarian buntu tercatat</div>
-                                        <div class="fs-12 text-muted lh-sm">
-                                            Saat mahasiswa atau tamu mencari topik yang belum tersedia di FAQ, kata kunci beserta asal fakultasnya otomatis muncul di sini agar tim ADMIK bisa segera menindaklanjuti.
+                                </select>
+                            </div>
+
+                            <div id="gapKeywordsContainer" class="d-flex flex-column gap-2 {{ ($zeroResultKeywords ?? collect())->isEmpty() ? 'd-none' : '' }}">
+                                @foreach(($zeroResultKeywords ?? collect()) as $zg)
+                                    <div class="gap-row">
+                                        <div class="min-w-0 flex-grow-1">
+                                            <div class="fw-semibold fs-13 text-dark text-truncate" title="{{ $zg->keyword }}">&ldquo;{{ $zg->keyword }}&rdquo;</div>
+                                            <div class="fs-11 text-muted d-flex flex-wrap align-items-center gap-1 mt-0.5">
+                                                <span class="fw-semibold" style="color: var(--brand-maroon);">{{ $zg->count }}&times; dicari</span>
+                                                <span>&middot;</span>
+                                                <span class="text-truncate">{{ $zg->top_segment }}</span>
+                                            </div>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                            <a href="{{ $zg->search_url ?? route('superadmin.daftarFAQ', ['search' => $zg->keyword]) }}" class="gap-action-chip" title="Cari topik serupa di Daftar FAQ">
+                                                <i class="bi bi-search"></i>
+                                                <span>Cek FAQ</span>
+                                            </a>
+                                            <a href="{{ $zg->tag_url ?? route('superadmin.katakunci') }}" class="gap-action-chip" title="Kelola daftar kata kunci">
+                                                <i class="bi bi-tag"></i>
+                                                <span>Tag</span>
+                                            </a>
                                         </div>
                                     </div>
+                                @endforeach
+                            </div>
+
+                            <div id="gapEmptyContainer" class="rounded-3 p-3 d-flex align-items-start gap-3 {{ ($zeroResultKeywords ?? collect())->isNotEmpty() ? 'd-none' : '' }}" style="background-color: #FAF9F5; border: 1px dashed #CBD5E1;">
+                                <div class="stat-icon" style="width: 38px; height: 38px; background-color: #ECFDF5; color: #059669;">
+                                    <i class="bi bi-check2-circle fs-5"></i>
                                 </div>
-                            @endif
+                                <div>
+                                    <div class="fw-semibold fs-13 text-dark mb-1">Belum ada pencarian buntu tercatat</div>
+                                    <div class="fs-12 text-muted lh-sm" id="gapEmptyDesc">
+                                        Saat mahasiswa atau tamu mencari topik yang belum tersedia di FAQ pada pilihan unit/fakultas ini, kata kuncinya otomatis muncul di sini.
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="pt-3 mt-3 border-top border-light d-flex justify-content-between align-items-center fs-11 text-muted">
-                            <span>Total gagal temu (30 hari): <strong class="text-dark tabular-nums">{{ $zeroResultTotal ?? 0 }}</strong></span>
+                            <span>Total gagal temu (30 hari): <strong id="gapCardTotalCount" class="text-dark tabular-nums">{{ $zeroResultCardTotal ?? ($zeroResultTotal ?? 0) }}</strong></span>
                             <a href="{{ route('superadmin.daftarFAQ') }}" class="fw-semibold text-decoration-none" style="color: var(--brand-maroon);">Kelola FAQ &rarr;</a>
                         </div>
                     </div>
@@ -769,6 +778,61 @@
     }
 
 
+
+    const gapSegmentsData = {{ \Illuminate\Support\Js::from($zeroResultBySegment ?? []) }};
+
+    window.changeGapUnitFilter = function (unitKey) {
+        const listEl  = document.getElementById('gapKeywordsContainer');
+        const emptyEl = document.getElementById('gapEmptyContainer');
+        const totalEl = document.getElementById('gapCardTotalCount');
+        if (!listEl || !emptyEl) return;
+
+        const slice = gapSegmentsData[unitKey] || gapSegmentsData['all'] || { total: 0, items: [] };
+        const items = Array.isArray(slice.items) ? slice.items : [];
+
+        if (totalEl) {
+            totalEl.textContent = String(Number(slice.total || 0));
+        }
+
+        if (items.length === 0) {
+            listEl.innerHTML = '';
+            listEl.classList.add('d-none');
+            emptyEl.classList.remove('d-none');
+            return;
+        }
+
+        listEl.innerHTML = items.map(zg => {
+            const kw  = escExplorerHtml(zg.keyword);
+            const seg = escExplorerHtml(zg.top_segment || 'Mahasiswa');
+            const sUrl = escExplorerHtml(zg.search_url || '#');
+            const tUrl = escExplorerHtml(zg.tag_url || '#');
+            return `
+                <div class="gap-row">
+                    <div class="min-w-0 flex-grow-1">
+                        <div class="fw-semibold fs-13 text-dark text-truncate" title="${kw}">&ldquo;${kw}&rdquo;</div>
+                        <div class="fs-11 text-muted d-flex flex-wrap align-items-center gap-1 mt-0.5">
+                            <span class="fw-semibold" style="color: var(--brand-maroon);">${Number(zg.count || 0)}&times; dicari</span>
+                            <span>&middot;</span>
+                            <span class="text-truncate">${seg}</span>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <a href="${sUrl}" class="gap-action-chip" title="Cari topik serupa di Daftar FAQ">
+                            <i class="bi bi-search"></i>
+                            <span>Cek FAQ</span>
+                        </a>
+                        <a href="${tUrl}" class="gap-action-chip" title="Kelola daftar kata kunci">
+                            <i class="bi bi-tag"></i>
+                            <span>Tag</span>
+                        </a>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        emptyEl.classList.add('d-none');
+        listEl.classList.remove('d-none');
+    };
 
     const explorerEndpoint = {{ \Illuminate\Support\Js::from(route('superadmin.dashboard.explorer')) }};
     let explorerState = {{ \Illuminate\Support\Js::from($initialExplorer ?? ['metric' => 'topik', 'period' => '30d', 'dir' => 'desc', 'default_view' => 'list', 'has_data' => false, 'items' => [], 'chart' => ['type' => 'bar', 'stacked' => false, 'labels' => [], 'full_labels' => [], 'datasets' => []]]) }};

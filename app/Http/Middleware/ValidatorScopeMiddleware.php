@@ -24,7 +24,7 @@ class ValidatorScopeMiddleware
 
         if ($scope === 'pusat' && !$user->isPusat()) {
             if ($request->isMethod('GET') && !$request->expectsJson() && !$request->ajax()) {
-                return redirect()->route('validator.unit.daftarFAQ');
+                return redirect()->route('validator.unit.dashboard');
             }
             abort(403, 'Akses ditolak: Halaman ini khusus untuk Validator Direktorat Akademik (Pusat).');
         }

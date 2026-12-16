@@ -188,8 +188,18 @@
                                 {{ $displayFaqId }} &middot; Versi {{ $displayVerNum }} <span class="badge bg-light text-dark border ms-1 fw-semibold" id="metaVersionIdBadge"></span>
                             </div>
                         </div>
-                        <span class="badge-status {{ in_array($faqStatus, ['ditolak', 'rejected'], true) ? 'badge-status-revisi' : 'badge-status-draft' }}">
-                            {{ in_array($faqStatus, ['ditolak', 'rejected'], true) ? 'Perlu Revisi' : 'Draf' }}
+                        @php
+                            $statusBadgeText = match (true) {
+                                in_array($faqStatus, ['ditolak', 'rejected'], true) => 'Perlu Revisi',
+                                $faqStatus === 'menunggu validasi unit'             => 'Menunggu Validasi Unit',
+                                default                                             => 'Draf',
+                            };
+                            $statusBadgeClass = in_array($faqStatus, ['ditolak', 'rejected'], true)
+                                ? 'badge-status-revisi'
+                                : ($faqStatus === 'menunggu validasi unit' ? 'badge-submitted' : 'badge-status-draft');
+                        @endphp
+                        <span class="badge-status {{ $statusBadgeClass }}">
+                            {{ $statusBadgeText }}
                         </span>
                     </div>
 
@@ -261,7 +271,7 @@
                             rows="2"
                             class="form-control rounded-3 fs-14"
                             placeholder="Tulis pertanyaan yang sering diajukan mahasiswa..."
-                            required>{{ old('pertanyaan', $isEditing ? $faq->pertanyaan : ($selectedExistingFaq?->pertanyaan ?? '')) }}</textarea>
+                            required>{{ old('pertanyaan', $isEditing ? $faq->pertanyaan : ($selectedExistingFaq?->pertanyaan ?? ($prefillPertanyaan ?? ''))) }}</textarea>
 
                         <!-- Peringatan Duplikat Persis dengan Draft (Pertanyaan + Jawaban Sama Persis -> Diblokir) -->
                         <div id="exactDraftDuplicateAlert" class="alert alert-danger rounded-3 p-3 mt-2 fs-13 d-none border-danger shadow-sm">

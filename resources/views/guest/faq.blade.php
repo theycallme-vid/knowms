@@ -84,7 +84,7 @@
         <!-- Left: Logo KMS + Sticky Search Bar Slot -->
         <div class="navbar-brand-search-group">
             <a href="{{ route('guest.faq') }}" class="d-flex align-items-center text-decoration-none flex-shrink-0">
-                <img src="{{ asset('images/logo/logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="navbar-logo-img">
+                <img src="{{ asset('images/logo/Logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="navbar-logo-img">
             </a>
             @include('partials.faq-google-search', ['part' => 'navbar'])
         </div>
