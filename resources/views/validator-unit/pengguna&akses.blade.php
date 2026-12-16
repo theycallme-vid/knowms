@@ -209,9 +209,16 @@
                                 @endforeach
                             </select>
                         @else
-                            <span class="badge rounded-pill px-3 py-2 fs-12 fw-semibold" style="background-color:#FCEEEF;color:#85172C;border:1px solid #F3C5CE;">
-                                <i class="bi bi-building me-1"></i>Unit Terkunci: {{ $callerUnitName }} (Kelola Data Entry &middot; Validator Read-Only)
-                            </span>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="badge rounded-pill px-3 py-2 fs-12 fw-semibold" style="background-color:#FCEEEF;color:#85172C;border:1px solid #F3C5CE;">
+                                    <i class="bi bi-building me-1"></i>Unit Terkunci: {{ $callerUnitName }} (Kelola Data Entry &middot; Validator Read-Only)
+                                </span>
+                                <select id="statusSelectFilter" class="form-select form-select-sm rounded-pill px-3 py-2 fs-13 fw-medium text-dark shadow-sm border-secondary-subtle" style="min-width: 155px;" onchange="filterTableRows()">
+                                    <option value="all">Semua Status</option>
+                                    <option value="aktif">Hanya Aktif</option>
+                                    <option value="nonaktif">Hanya Nonaktif</option>
+                                </select>
+                            </div>
                         @endif
                     </div>
 
@@ -228,10 +235,11 @@
                         <thead>
                             <tr>
                                 <th style="width: 5%;">NO</th>
-                                <th style="width: 37%;">PENGGUNA</th>
-                                <th style="width: 27%;">UNIT / FAKULTAS</th>
-                                <th style="width: 16%;">PERAN</th>
-                                <th style="width: 15%; text-align: right;">AKSI</th>
+                                <th style="width: 31%;">PENGGUNA</th>
+                                <th style="width: 23%;">UNIT / FAKULTAS</th>
+                                <th style="width: 14%;">PERAN</th>
+                                <th style="width: 11%;">STATUS</th>
+                                <th style="width: 16%; text-align: right;">AKSI</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -301,6 +309,19 @@
                                         @endif
                                     </td>
 
+                                    <!-- Status -->
+                                    <td>
+                                        @if($u->is_active)
+                                            <span class="badge-role" style="background-color: #059669; color: #FFFFFF;">
+                                                <span class="badge-status-dot bg-white"></span> Aktif
+                                            </span>
+                                        @else
+                                            <span class="badge-role" style="background-color: #64748B; color: #FFFFFF;">
+                                                <span class="badge-status-dot bg-white"></span> Nonaktif
+                                            </span>
+                                        @endif
+                                    </td>
+
                                     <!-- Aksi: Lihat & Ubah -->
                                     <td class="text-end">
                                         @if((int) $u->tRoles_id === 1)
@@ -355,7 +376,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="text-center py-5">
+                                    <td colspan="6" class="text-center py-5">
                                         <div class="stat-icon mx-auto mb-2" style="background-color: #F8FAFC; color: #94A3B8;">
                                             <i class="bi bi-people fs-4"></i>
                                         </div>
@@ -474,6 +495,7 @@
                     @endif
 
                     <div class="form-check form-switch mt-3 pt-2 border-top">
+                        <input type="hidden" name="is_active" value="0">
                         <input class="form-check-input" type="checkbox" role="switch" id="create_is_active" name="is_active" value="1" checked>
                         <label class="form-check-label fs-13 text-dark fw-medium" for="create_is_active">
                             Langsung Aktifkan Akun Pengguna
@@ -674,7 +696,7 @@
             </div>
 
             <div class="modal-footer modal-footer-custom d-flex flex-wrap justify-content-end gap-2">
-                <form id="formViewToggleStatus" action="" method="POST" class="m-0">
+                <form id="formViewToggleStatus" action="" method="POST" class="m-0" onsubmit="return confirmToggleUserStatus(event)">
                     @csrf
                     <button type="submit" id="btnViewToggleStatus" class="btn rounded-pill px-4 fs-13 d-inline-flex align-items-center gap-2" style="background-color: #475569; color: #FFFFFF; border: none;">
                         <i class="bi bi-power"></i>
@@ -1025,6 +1047,8 @@
         const toggleBtn = document.getElementById('btnViewToggleStatus');
         const toggleText = document.getElementById('btnViewToggleStatusText');
         toggleForm.action = `${penggunaBaseUrl}/toggle-status/${encodeURIComponent(id)}`;
+        toggleForm.setAttribute('data-target-name', nama);
+        toggleForm.setAttribute('data-is-active', isActive ? '1' : '0');
         if (isActive) {
             toggleBtn.style.backgroundColor = '#475569';
             toggleBtn.style.color = '#FFFFFF';
@@ -1050,6 +1074,37 @@
         deleteBtn.disabled = (isCurrent || isLastSuperAdmin || isReadOnlyPeer);
 
         new bootstrap.Modal(document.getElementById('modalLihatPengguna')).show();
+    }
+
+    function confirmToggleUserStatus(event) {
+        const form = event.target;
+        const nama = form.getAttribute('data-target-name') || 'pengguna ini';
+        const isActiveNow = form.getAttribute('data-is-active') === '1';
+        const title = isActiveNow ? 'Nonaktifkan Akun?' : 'Aktifkan Akun?';
+        const desc = isActiveNow
+            ? `Apakah Anda yakin ingin menonaktifkan akun "${nama}"? Pengguna tidak dapat login hingga diaktifkan kembali.`
+            : `Apakah Anda yakin ingin mengaktifkan kembali akun "${nama}"?`;
+
+        if (typeof Swal !== 'undefined') {
+            event.preventDefault();
+            Swal.fire({
+                title: title,
+                text: desc,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: isActiveNow ? '#D97706' : '#059669',
+                cancelButtonColor: '#64748B',
+                confirmButtonText: isActiveNow ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
+                cancelButtonText: 'Batal',
+                reverseButtons: true
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    form.submit();
+                }
+            });
+            return false;
+        }
+        return confirm(desc);
     }
 
     function confirmDeleteUser(event) {

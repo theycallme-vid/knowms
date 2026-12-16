@@ -39,5 +39,14 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (\Illuminate\Http\Exceptions\PostTooLargeException $e, Request $request) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Ukuran berkas atau data yang diunggah melebihi batas maksimal server.',
+                ], 413);
+            }
+
+            return redirect()->back()
+                ->with('error', 'Ukuran berkas atau data yang diunggah melebihi batas maksimal server PHP.');
+        });
     })->create();

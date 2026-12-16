@@ -476,7 +476,7 @@
                     <div>
                         <h3 class="fw-bold fs-14 text-dark mb-1">Terhubung dengan Petugas</h3>
                         <p class="fs-13 text-muted mb-0" style="line-height: 1.6;">
-                            Bila jawaban belum ditemukan, pengguna dapat langsung menghubungi petugas akademik via panggilan suara atau Hotline WhatsApp.
+                            Bila jawaban belum ditemukan, pengguna dapat langsung menghubungi petugas akademik melalui Hotline WhatsApp Resmi Akademik.
                         </p>
                     </div>
                 </div>
@@ -519,5 +519,6 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+@include('partials.public-idle-timeout')
 </body>
 </html>

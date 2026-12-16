@@ -119,6 +119,10 @@
                     <p class="text-muted fs-14 mb-0">Kelola dokumen peraturan, pedoman akademik, dan rujukan resmi yang menjadi dasar jawaban FAQ.</p>
                 </div>
                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <button type="button" class="btn-outline-maroon" data-bs-toggle="modal" data-bs-target="#uploadPustakaModal">
+                        <i class="bi bi-upload"></i>
+                        <span>Unggah File</span>
+                    </button>
                     <button type="button" class="btn-maroon" data-bs-toggle="modal" data-bs-target="#addPustakaModal">
                         <i class="bi bi-plus-lg"></i>
                         <span>Tambah Sumber Pustaka</span>
@@ -267,7 +271,11 @@
                                                 @if($isFile)
                                                     <button type="button"
                                                             class="btn-action btn-action-view"
-                                                            onclick="openViewPustakaModal('{{ route($valPrefix . 'pustaka.view', $p->id) }}', '{{ route($valPrefix . 'pustaka.download', $p->id) }}', '{{ addslashes($judulDisplay) }}', '{{ addslashes($p->link) }}')">
+                                                            data-view-url="{{ route($valPrefix . 'pustaka.view', $p->id) }}"
+                                                            data-download-url="{{ route($valPrefix . 'pustaka.download', $p->id) }}"
+                                                            data-judul="{{ $judulDisplay }}"
+                                                            data-link="{{ $p->link }}"
+                                                            onclick="openViewPustakaModal(this.dataset.viewUrl, this.dataset.downloadUrl, this.dataset.judul, this.dataset.link)">
                                                         <i class="bi bi-eye"></i> Lihat
                                                     </button>
                                                     <a href="{{ route($valPrefix . 'pustaka.download', $p->id) }}" class="btn-action btn-action-view text-decoration-none">
@@ -282,14 +290,22 @@
                                                 @if($p->canBeModifiedBy(auth()->user()))
                                                     <button type="button"
                                                             class="btn-action btn-action-edit"
-                                                            onclick="openEditPustakaModal('{{ $p->id }}', '{{ addslashes($judulDisplay) }}', '{{ addslashes($p->link) }}', {{ $isFile ? 'true' : 'false' }})">
+                                                            data-id="{{ $p->id }}"
+                                                            data-judul="{{ $judulDisplay }}"
+                                                            data-link="{{ $p->link }}"
+                                                            data-is-file="{{ $isFile ? '1' : '0' }}"
+                                                            onclick="openEditPustakaModal(this.dataset.id, this.dataset.judul, this.dataset.link, this.dataset.isFile === '1')">
                                                         <i class="bi bi-pencil"></i> Ubah
                                                     </button>
 
                                                     <form action="{{ route($valPrefix . 'sumberpustaka.destroy', $p->id) }}" method="POST" id="del-pustaka-{{ $p->id }}" class="d-inline">
                                                         @csrf
                                                         @method('DELETE')
-                                                        <button type="button" class="btn-table-delete" onclick="confirmDeletePustaka('{{ $p->id }}', '{{ addslashes($judulDisplay) }}')">
+                                                        <button type="button"
+                                                                class="btn-table-delete"
+                                                                data-id="{{ $p->id }}"
+                                                                data-judul="{{ $judulDisplay }}"
+                                                                onclick="confirmDeletePustaka(this.dataset.id, this.dataset.judul)">
                                                             <i class="bi bi-trash3"></i> Hapus
                                                         </button>
                                                     </form>
@@ -674,7 +690,7 @@
             toast: true,
             position: 'top-end',
             icon: 'success',
-            title: "{{ session('success') }}",
+            title: {{ \Illuminate\Support\Js::from(session('success')) }},
             showConfirmButton: false,
             timer: 3500
         });
@@ -686,7 +702,7 @@
         Swal.fire({
             icon: 'error',
             title: 'Perhatian',
-            text: "{{ session('error') }}",
+            text: {{ \Illuminate\Support\Js::from(session('error')) }},
             confirmButtonColor: '#85172C'
         });
     });

@@ -356,55 +356,6 @@ class PenggunaAksesController extends Controller
                 $allDirs
             );
 
-            // 1.3 Pantauan Panggilan Konsultasi Langsung (7 hari terakhir dari tvideocall bila tabel masih tersedia)
-            $allowedCallIds = [$pusatDirId];
-            $callTargetUnits = $allDirs
-                ->filter(fn ($d) => in_array((int) $d->id, $allowedCallIds, true))
-                ->pluck('nama')
-                ->values()
-                ->all();
-
-            $callStats = (object) [
-                'weekly_total'      => 0,
-                'answered'          => 0,
-                'missed_or_waiting' => 0,
-                'waiting_now'       => 0,
-                'top_fakultas'      => null,
-                'target_units'      => $callTargetUnits,
-            ];
-
-            if (Schema::hasTable('tvideocall')) {
-                $recentCalls = DB::table('tvideocall')
-                    ->where('created_at', '>=', $trendStart)
-                    ->get(['status', 'admin_id', 'fakultas', 'created_at']);
-
-                $callStats->weekly_total = $recentCalls->count();
-                $callStats->answered = $recentCalls->filter(function ($c) {
-                    $stCall = strtolower((string) $c->status);
-                    return $stCall === 'connected' || ($stCall !== 'waiting' && !empty($c->admin_id));
-                })->count();
-                $callStats->missed_or_waiting = $recentCalls->filter(function ($c) {
-                    $stCall = strtolower((string) $c->status);
-                    return $stCall === 'waiting' || ($stCall === 'ended' && empty($c->admin_id));
-                })->count();
-
-                $twoHoursAgo = $nowJkt->copy()->subHours(2);
-                $callStats->waiting_now = $recentCalls->filter(function ($c) use ($twoHoursAgo) {
-                    return strtolower((string) $c->status) === 'waiting'
-                        && empty($c->admin_id)
-                        && $c->created_at
-                        && Carbon::parse($c->created_at)->timezone('Asia/Jakarta')->gte($twoHoursAgo);
-                })->count();
-
-                $callStats->top_fakultas = $recentCalls->pluck('fakultas')
-                    ->map(fn ($f) => trim((string) $f))
-                    ->filter()
-                    ->countBy()
-                    ->sortDesc()
-                    ->keys()
-                    ->first() ?: null;
-            }
-
             // Statistik Views, Likes & Dislikes memakai covering index + cache 30s
             $interactionSummary = LogMahasiswa::getFaqInteractionSummary();
             $totalViewsCount    = 0;
@@ -499,14 +450,6 @@ class PenggunaAksesController extends Controller
                 'summary_left'  => 'Paling ramai: —',
                 'summary_right' => 'Total: 0 interaksi',
             ];
-            $callStats = (object) [
-                'weekly_total'      => 0,
-                'answered'          => 0,
-                'missed_or_waiting' => 0,
-                'waiting_now'       => 0,
-                'top_fakultas'      => null,
-                'target_units'      => [],
-            ];
             $totalViewsCount = 0;
             $totalLikesCount = 0;
             $totalDislikesCount = 0;
@@ -552,7 +495,6 @@ class PenggunaAksesController extends Controller
             'realViewSearchCount',
             'searchSuccessRate',
             'helpfulRate',
-            'callStats',
             'totalViewsCount',
             'totalLikesCount',
             'totalDislikesCount',
@@ -1655,7 +1597,7 @@ class PenggunaAksesController extends Controller
             $dir = Direktorat::create([
                 'nama'      => trim($validated['nama']),
                 'is_pusat'  => false,
-                'is_active' => $request->has('is_active') ? (bool) $request->input('is_active') : true,
+                'is_active' => $request->has('is_active') ? (bool) $request->input('is_active') : false,
             ]);
 
             ActivityLog::record(
@@ -1919,7 +1861,7 @@ class PenggunaAksesController extends Controller
             'nama'      => 'required|string|max:100',
             'email'     => 'required|email|max:50|unique:tusers,email',
             'npk'       => 'nullable|string|max:15|unique:tusers,npk',
-            'password'  => 'required|string|min:8',
+            'password'  => ['required', 'string', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
             'is_active' => 'nullable|boolean',
         ];
 
@@ -1965,10 +1907,12 @@ class PenggunaAksesController extends Controller
                 'email'              => strtolower(trim($request->email)),
                 'npk'                => $request->npk ?: null,
                 'password'           => Hash::make($request->password),
-                'password_encrypted' => \Illuminate\Support\Facades\Crypt::encryptString($request->password),
+                'password_encrypted' => $finalRoleId === 1
+                    ? null
+                    : \Illuminate\Support\Facades\Crypt::encryptString($request->password),
                 'tRoles_id'          => $finalRoleId,
                 'tDirektorat_id'     => $finalDirId,
-                'is_active'          => $request->has('is_active') ? (bool) $request->is_active : true,
+                'is_active'          => $request->has('is_active') ? (bool) $request->is_active : false,
             ]);
             $createdUser->load(['role', 'direktorat']);
             ActivityLog::record(
@@ -2009,7 +1953,7 @@ class PenggunaAksesController extends Controller
             'nama'           => 'required|string|max:100',
             'email'          => 'required|email|max:50|unique:tusers,email,' . $user->id,
             'npk'            => 'nullable|string|max:15|unique:tusers,npk,' . $user->id,
-            'password'       => 'nullable|string|min:8',
+            'password'       => ['nullable', 'string', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
             'tDirektorat_id' => 'nullable|integer|exists:tdirektorat,id',
             'is_active'      => 'nullable|boolean',
         ];
@@ -2073,9 +2017,15 @@ class PenggunaAksesController extends Controller
                 }
             }
 
+            $targetRoleAfterUpdate = (int) ($data['tRoles_id'] ?? $user->tRoles_id);
+            if ($targetRoleAfterUpdate === 1) {
+                $data['password_encrypted'] = null;
+            }
             if ($request->filled('password')) {
                 $data['password'] = Hash::make($request->password);
-                $data['password_encrypted'] = \Illuminate\Support\Facades\Crypt::encryptString($request->password);
+                $data['password_encrypted'] = $targetRoleAfterUpdate === 1
+                    ? null
+                    : \Illuminate\Support\Facades\Crypt::encryptString($request->password);
             }
 
             $user->loadMissing(['role', 'direktorat']);

@@ -457,7 +457,7 @@
                                     <button type="button"
                                             class="modal-tag-choice-pill modal-tag-choice"
                                             data-tag-name="{{ $t->nama }}"
-                                            onclick="appendExistingTagToModal('{{ addslashes($t->nama) }}')">
+                                            onclick="appendExistingTagToModal(this.dataset.tagName)">
                                         <i class="bi bi-plus-lg"></i>
                                         <span>{{ $t->nama }}</span>
                                     </button>
@@ -1120,7 +1120,7 @@
             toast: true,
             position: 'top-end',
             icon: 'success',
-            title: "{{ session('success') }}",
+            title: {{ \Illuminate\Support\Js::from(session('success')) }},
             showConfirmButton: false,
             timer: 3500
         });
@@ -1132,7 +1132,7 @@
         Swal.fire({
             icon: 'error',
             title: 'Perhatian',
-            text: "{{ session('error') }}",
+            text: {{ \Illuminate\Support\Js::from(session('error')) }},
             confirmButtonColor: '#85172C'
         });
     });

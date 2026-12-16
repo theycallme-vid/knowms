@@ -49,123 +49,7 @@
         false
     );
 
-    $faqs = [
-        [
-            'id' => 1,
-            'faq_id' => 'FAQ-0001',
-            'q' => 'Bagaimana cara mengisi dan mengajukan KRS?',
-            'cat' => 'KRS & perkuliahan',
-            'keys' => ['top', 'rekomendasi', 'akademik', 'umum'],
-            'a' => 'Pengisian KRS dilakukan secara daring melalui portal akademik mahasiswa sesuai jadwal perwalian. Pilih mata kuliah yang akan diambil berdasarkan jatah SKS, lalu ajukan persetujuan ke Dosen Wali.',
-            'source_label' => 'Cek jadwal dan ketentuan terbaru di portal akademik fakultasmu.',
-            'source_url' => '#',
-            'versions_history' => [
-                [
-                    'version_id' => 'FAQ-0001-V1',
-                    'version_label' => 'Versi 1',
-                    'is_latest' => true,
-                    'updated_at' => '-',
-                    'jawaban' => 'Pengisian KRS dilakukan secara daring melalui portal akademik mahasiswa sesuai jadwal perwalian. Pilih mata kuliah yang akan diambil berdasarkan jatah SKS, lalu ajukan persetujuan ke Dosen Wali.',
-                    'tags' => ['KRS', 'Perkuliahan', 'Akademik'],
-                    'source_label' => 'Cek jadwal dan ketentuan terbaru di portal akademik fakultasmu.',
-                    'source_url' => '#',
-                    'source_is_file' => false,
-                ],
-            ],
-        ],
-        [
-            'id' => 2,
-            'faq_id' => 'FAQ-0002',
-            'q' => 'Apa yang perlu disiapkan untuk registrasi ulang?',
-            'cat' => 'Administrasi akademik',
-            'keys' => ['top', 'rekomendasi', 'umum', 'akademik'],
-            'a' => 'Siapkan bukti pelunasan UKT semester berjalan, kartu hasil studi semester sebelumnya, dan pastikan status akun portal mahasiswa dalam keadaan aktif.',
-            'source_label' => 'Buka petunjuk teknis layanan akademik mahasiswa',
-            'source_url' => '#',
-            'versions_history' => [
-                [
-                    'version_id' => 'FAQ-0002-V1',
-                    'version_label' => 'Versi 1',
-                    'is_latest' => true,
-                    'updated_at' => '-',
-                    'jawaban' => 'Siapkan bukti pelunasan UKT semester berjalan, kartu hasil studi semester sebelumnya, dan pastikan status akun portal mahasiswa dalam keadaan aktif.',
-                    'tags' => ['Administrasi Akademik', 'Registrasi Ulang'],
-                    'source_label' => 'Buka petunjuk teknis layanan akademik mahasiswa',
-                    'source_url' => '#',
-                    'source_is_file' => false,
-                ],
-            ],
-        ],
-        [
-            'id' => 3,
-            'faq_id' => 'FAQ-0003',
-            'q' => 'Bagaimana prosedur pengajuan cuti kuliah?',
-            'cat' => 'Administrasi akademik',
-            'keys' => ['top', 'rekomendasi', 'umum', 'akademik'],
-            'a' => 'Pengajuan cuti kuliah dilakukan melalui portal layanan akademik dengan persetujuan Dosen Pembimbing Akademik dan Dekan Fakultas sebelum batas waktu kalender akademik.',
-            'source_label' => 'SOP Pengajuan Cuti Kuliah',
-            'source_url' => '#',
-            'versions_history' => [
-                [
-                    'version_id' => 'FAQ-0003-V1',
-                    'version_label' => 'Versi 1',
-                    'is_latest' => true,
-                    'updated_at' => '-',
-                    'jawaban' => 'Pengajuan cuti kuliah dilakukan melalui portal layanan akademik dengan persetujuan Dosen Pembimbing Akademik dan Dekan Fakultas sebelum batas waktu kalender akademik.',
-                    'tags' => ['Administrasi Akademik', 'Cuti Kuliah'],
-                    'source_label' => 'SOP Pengajuan Cuti Kuliah',
-                    'source_url' => '#',
-                    'source_is_file' => false,
-                ],
-            ],
-        ],
-        [
-            'id' => 4,
-            'faq_id' => 'FAQ-0004',
-            'q' => 'Di mana saya bisa melihat hasil studi (KHS)?',
-            'cat' => 'KRS & perkuliahan',
-            'keys' => ['top', 'rekomendasi', 'akademik'],
-            'a' => 'Kartu Hasil Studi (KHS) dapat dilihat dan diunduh langsung pada menu Hasil Studi di portal akademik mahasiswa setelah periode input nilai berakhir.',
-            'source_label' => 'Buka petunjuk teknis layanan akademik mahasiswa',
-            'source_url' => '#',
-            'versions_history' => [
-                [
-                    'version_id' => 'FAQ-0004-V1',
-                    'version_label' => 'Versi 1',
-                    'is_latest' => true,
-                    'updated_at' => '-',
-                    'jawaban' => 'Kartu Hasil Studi (KHS) dapat dilihat dan diunduh langsung pada menu Hasil Studi di portal akademik mahasiswa setelah periode input nilai berakhir.',
-                    'tags' => ['KRS', 'KHS', 'Akademik'],
-                    'source_label' => 'Buka petunjuk teknis layanan akademik mahasiswa',
-                    'source_url' => '#',
-                    'source_is_file' => false,
-                ],
-            ],
-        ],
-        [
-            'id' => 5,
-            'faq_id' => 'FAQ-0005',
-            'q' => 'Bagaimana cara mengajukan beasiswa?',
-            'cat' => 'Biaya & beasiswa',
-            'keys' => ['top', 'rekomendasi', 'biaya'],
-            'a' => 'Pendaftaran beasiswa dibuka melalui Direktorat Kemahasiswaan sesuai jadwal tiap semester dengan melampirkan transkrip nilai dan berkas persyaratan.',
-            'source_label' => 'Buka panduan pengajuan beasiswa mahasiswa',
-            'source_url' => '#',
-            'versions_history' => [
-                [
-                    'version_id' => 'FAQ-0005-V1',
-                    'version_label' => 'Versi 1',
-                    'is_latest' => true,
-                    'updated_at' => '-',
-                    'jawaban' => 'Pendaftaran beasiswa dibuka melalui Direktorat Kemahasiswaan sesuai jadwal tiap semester dengan melampirkan transkrip nilai dan berkas persyaratan.',
-                    'tags' => ['Biaya', 'Beasiswa'],
-                    'source_label' => 'Buka panduan pengajuan beasiswa mahasiswa',
-                    'source_url' => '#',
-                    'source_is_file' => false,
-                ],
-            ],
-        ],
-    ];
+    $faqs = [];
 
     if (isset($publishedFaqs) && $publishedFaqs->isNotEmpty()) {
         $mappedDbFaqs = [];
@@ -242,7 +126,7 @@
     <div class="mhs-container d-flex align-items-center justify-content-between gap-3 py-2">
         <!-- Left: Logo KMS + Sticky Search Bar Slot -->
         <div class="navbar-brand-search-group">
-            <a href="{{ url('/') }}" class="d-flex align-items-center text-decoration-none flex-shrink-0">
+            <a href="{{ route('mahasiswa.faq') }}" class="d-flex align-items-center text-decoration-none flex-shrink-0">
                 <img src="{{ asset('images/logo/Logo-KMS.png') }}" alt="Logo KMS - Knowledge Management System" class="navbar-logo-img">
             </a>
             @include('partials.faq-google-search', ['part' => 'navbar'])

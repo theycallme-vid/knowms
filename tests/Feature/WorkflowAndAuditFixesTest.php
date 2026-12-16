@@ -8,6 +8,7 @@ use App\Models\FaqVersion;
 use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -573,5 +574,146 @@ class WorkflowAndAuditFixesTest extends TestCase
 
         $this->assertDatabaseMissing('tlogmahasiswa', ['tFaqs_id' => 'FAQ-0001']);
         $this->assertDatabaseHas('tlogmahasiswa', ['tFaqs_id' => 'FAQ-0002', 'jenis_interaksi' => 'view']);
+    }
+
+    public function test_avatar_upload_blocks_php_filename_and_forces_safe_server_extension(): void
+    {
+        $pngBinary = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+
+        // 1. Nama berkas berbahaya (.php) ditolak validasi dan tidak pernah tersimpan
+        $tmpPhp = tempnam(sys_get_temp_dir(), 'ava_');
+        file_put_contents($tmpPhp, $pngBinary . '<?php echo "owned"; ?>');
+        $phpNamedUpload = new UploadedFile($tmpPhp, 'shell.php', 'image/png', null, true);
+
+        $this->actingAs($this->dataEntryUnit)
+            ->from(route('dataentry.pengaturanAkun'))
+            ->post(route('dataentry.pengaturanAkun.avatar'), ['avatar' => $phpNamedUpload])
+            ->assertRedirect(route('dataentry.pengaturanAkun'))
+            ->assertSessionHasErrorsIn('avatar', ['avatar']);
+        $this->assertNull($this->dataEntryUnit->fresh()->avatar);
+
+        // 2. Gambar valid dengan ekstensi klien yang salah/berbeda (mis. klaim .jpg padahal isi PNG) tetap disimpan memakai ekstensi deteksi server (.png) + terlindungi .htaccess
+        $tmpPng = tempnam(sys_get_temp_dir(), 'ava_');
+        file_put_contents($tmpPng, $pngBinary);
+        $validUpload = new UploadedFile($tmpPng, 'foto.jpg', 'image/png', null, true);
+
+        $this->actingAs($this->dataEntryUnit)
+            ->post(route('dataentry.pengaturanAkun.avatar'), ['avatar' => $validUpload])
+            ->assertRedirect(route('dataentry.pengaturanAkun'));
+
+        $storedPath = $this->dataEntryUnit->fresh()->avatar;
+        $this->assertNotEmpty($storedPath);
+        $this->assertStringEndsWith('.png', $storedPath);
+        $this->assertFileExists(public_path('uploads/avatars/.htaccess'));
+
+        // Bersihkan file avatar pengujian dan .htaccess agar workspace tetap bersih
+        @unlink(public_path($storedPath));
+        @unlink(public_path('uploads/avatars/.htaccess'));
+        @rmdir(public_path('uploads/avatars'));
+        @rmdir(public_path('uploads'));
+    }
+
+    public function test_plain_text_jawaban_does_not_double_encode_nbsp_across_status_transitions(): void
+    {
+        Faq::create(['id' => 'FAQ-0010', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'Jadwal Semester']);
+        $ver = FaqVersion::create([
+            'id'       => 'FAQ-0010-V1',
+            'tFaqs_id' => 'FAQ-0010',
+            'jawaban'  => 'Sesuai standar kemendikbud &amp; aturan kampus&nbsp;',
+            'status'   => 'Menunggu Validasi Admik',
+        ]);
+
+        // Simulasikan transisi status 2x (Diterima -> Terbit) tanpa mengubah jawaban
+        $ver->update(['status' => 'Diterima', 'id_validator' => $this->validatorAdmik->id]);
+        $ver->update(['status' => 'Terbit', 'id_validator' => $this->validatorAdmik->id]);
+
+        $fresh = $ver->fresh();
+        $this->assertSame('Sesuai standar kemendikbud &amp; aturan kampus', $fresh->jawaban);
+        $this->assertStringNotContainsString('&amp;amp;', $fresh->jawaban);
+        $this->assertStringNotContainsString('nbsp;', $fresh->jawaban);
+    }
+
+    public function test_superadmin_is_monitoring_only_and_cannot_override_or_reject_faq(): void
+    {
+        Faq::create(['id' => 'FAQ-0011', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'Sudah Tayang']);
+        $ver = FaqVersion::create(['id' => 'FAQ-0011-V1', 'tFaqs_id' => 'FAQ-0011', 'jawaban' => '<p>Resmi</p>', 'status' => 'Terbit', 'is_latest' => true]);
+
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('superadmin.faq.updateStatus'));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('validator.faq.updateStatus', 'FAQ-0011'), [
+                'status'  => 'Ditolak',
+                'catatan' => 'Coba override super admin',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame('Terbit', $ver->fresh()->status);
+    }
+
+    public function test_unit_and_user_creation_respects_is_active_false_when_unchecked(): void
+    {
+        $this->actingAs($this->superAdmin)
+            ->post(route('superadmin.kelolaUnit.store'), [
+                'nama'      => 'Unit Uji Nonaktif',
+                'is_active' => '0',
+            ])
+            ->assertRedirect();
+
+        $unitA = \App\Models\Direktorat::where('nama', 'Unit Uji Nonaktif')->firstOrFail();
+        $this->assertFalse((bool) $unitA->is_active);
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('superadmin.kelolaUnit.store'), [
+                'nama' => 'Unit Tanpa Key Aktif',
+            ])
+            ->assertRedirect();
+
+        $unitB = \App\Models\Direktorat::where('nama', 'Unit Tanpa Key Aktif')->firstOrFail();
+        $this->assertFalse((bool) $unitB->is_active);
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('superadmin.pengguna.store'), [
+                'nama'           => 'Staf Nonaktif',
+                'email'          => 'stafnonaktif@ubaya.ac.id',
+                'password'       => 'Sandi1234',
+                'tRoles_id'      => 2,
+                'tDirektorat_id' => 1,
+                'is_active'      => '0',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('tusers', ['email' => 'stafnonaktif@ubaya.ac.id', 'is_active' => 0]);
+
+        // Super Admin tidak menyimpan password_encrypted dan password lemah tanpa angka ditolak
+        $this->actingAs($this->superAdmin)
+            ->post(route('superadmin.pengguna.store'), [
+                'nama'           => 'Admin Kedua',
+                'email'          => 'admin2@ubaya.ac.id',
+                'password'       => 'AdminKms99',
+                'tRoles_id'      => 1,
+                'tDirektorat_id' => 1,
+                'is_active'      => '1',
+            ])
+            ->assertRedirect();
+
+        $admin2 = User::where('email', 'admin2@ubaya.ac.id')->firstOrFail();
+        $this->assertNull($admin2->password_encrypted);
+        $this->actingAs($this->superAdmin);
+        $this->assertSame('', $admin2->getViewablePassword());
+    }
+
+    public function test_dataentry_pengajuan_loads_and_daftar_faq_terbit_filter_keeps_faq_with_draf_v2(): void
+    {
+        $faq = Faq::create(['id' => 'FAQ-0012', 'id_dataentry' => $this->dataEntryUnit->id, 'tDirektorat_id' => 2, 'pertanyaan' => 'Terbit Plus Draf']);
+        FaqVersion::create(['id' => 'FAQ-0012-V1', 'tFaqs_id' => 'FAQ-0012', 'jawaban' => '<p>V1 Live</p>', 'status' => 'Terbit', 'is_latest' => false]);
+        FaqVersion::create(['id' => 'FAQ-0012-V2', 'tFaqs_id' => 'FAQ-0012', 'jawaban' => '<p>V2 Draf</p>', 'status' => 'Draf', 'is_latest' => true]);
+
+        $this->actingAs($this->dataEntryUnit)
+            ->get(route('dataentry.pengajuan'))
+            ->assertOk()
+            ->assertSee('Terbit Plus Draf');
+
+        $this->assertSame(['Terbit' => 1], Faq::countLatestByStatus(['Terbit'], null, 2));
+        $this->assertSame(['FAQ-0012'], Faq::whereLatestVersionIn(['Terbit'])->pluck('id')->all());
     }
 }

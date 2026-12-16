@@ -267,6 +267,7 @@
                                     data-role-name="{{ $roleName }}"
                                     data-unit-id="{{ $unitId }}"
                                     data-unit-name="{{ $unitName }}"
+                                    data-unit-pusat="{{ $unitIsPusat ? '1' : '0' }}"
                                     data-is-active="{{ $u->is_active ? '1' : '0' }}"
                                     data-is-current="{{ $isCurrentAdmin ? '1' : '0' }}"
                                     data-created-at="{{ $createdAtJkt }}"
@@ -326,12 +327,26 @@
                                         @endif
                                     </td>
 
-                                    <!-- Aksi: Lihat & Ubah (Super Admin Terkunci) -->
+                                    <!-- Aksi: Lihat & Ubah (Super Admin Terkunci, Sesama Validator Admik Read-Only) -->
                                     <td class="text-end">
                                         @if((int) $u->tRoles_id === 1)
                                             <span class="badge bg-light text-muted border fs-11 px-2.5 py-1.5" title="Akun Super Admin hanya dapat dikelola oleh Super Admin">
                                                 <i class="bi bi-lock-fill me-1"></i>Terkunci
                                             </span>
+                                        @elseif($isValidatorAdmik && (int) $u->tRoles_id === 3 && $unitIsPusat)
+                                            <div class="d-inline-flex align-items-center gap-2">
+                                                <span class="badge bg-light text-muted border fs-11 px-2 py-1" title="Sesama Validator Admik bersifat Read-Only (kelola oleh Super Admin)">
+                                                    <i class="bi bi-lock-fill me-1"></i>Hanya Lihat
+                                                </span>
+                                                <button type="button"
+                                                        class="btn-action"
+                                                        style="background-color: #FFFFFF; color: #334155; border: 1px solid #CBD5E1;"
+                                                        title="Lihat Detail Pengguna"
+                                                        onclick="openViewUserModal(this)">
+                                                    <i class="bi bi-eye"></i>
+                                                    <span>Lihat</span>
+                                                </button>
+                                            </div>
                                         @else
                                             <div class="d-inline-flex align-items-center gap-2">
                                                 <button type="button"
@@ -482,7 +497,7 @@
                                     <option value="" disabled selected>Pilih Unit/Fakultas</option>
                                     @foreach($allDirektorats as $d)
                                         @if($d->is_active || $d->is_pusat)
-                                            <option value="{{ $d->id }}">
+                                            <option value="{{ $d->id }}" data-is-pusat="{{ $d->is_pusat ? '1' : '0' }}">
                                                 {{ $d->nama }}{{ $d->is_pusat ? ' (Pusat)' : '' }}
                                             </option>
                                         @endif
@@ -493,6 +508,7 @@
                     @endif
 
                     <div class="form-check form-switch mt-3 pt-2 border-top">
+                        <input type="hidden" name="is_active" value="0">
                         <input class="form-check-input" type="checkbox" role="switch" id="create_is_active" name="is_active" value="1" checked>
                         <label class="form-check-label fs-13 text-dark fw-medium" for="create_is_active">
                             Langsung Aktifkan Akun Pengguna
@@ -566,7 +582,7 @@
                                 <label for="edit_direktorat" class="form-label-custom">Unit / Fakultas Penempatan <span class="text-danger">*</span></label>
                                 <select class="form-select form-select-custom" id="edit_direktorat" name="tDirektorat_id" required>
                                     @foreach($allDirektorats as $d)
-                                        <option value="{{ $d->id }}">
+                                        <option value="{{ $d->id }}" data-is-pusat="{{ $d->is_pusat ? '1' : '0' }}">
                                             {{ $d->nama }}{{ $d->is_pusat ? ' (Pusat)' : '' }}{{ !$d->is_active ? ' — Nonaktif' : '' }}
                                         </option>
                                     @endforeach
@@ -648,6 +664,7 @@
                         <div class="col-12 col-sm-8 fs-13 fw-semibold text-dark" id="view_user_email">-</div>
                     </div>
 
+                    @if(!empty($isSuperAdmin))
                     <div class="row g-0 align-items-center" style="padding: 0.8rem 1.25rem; border-bottom: 1px solid #E2E8F0;">
                         <div class="col-12 col-sm-4 fs-12 fw-semibold text-dark d-flex align-items-center gap-2 mb-1 mb-sm-0">
                             <i class="bi bi-key text-dark"></i><span>Password</span>
@@ -661,6 +678,7 @@
                             </div>
                         </div>
                     </div>
+                    @endif
 
                     <div class="row g-0 align-items-center" style="padding: 0.8rem 1.25rem; border-bottom: 1px solid #E2E8F0;">
                         <div class="col-12 col-sm-4 fs-12 fw-semibold text-dark d-flex align-items-center gap-2 mb-1 mb-sm-0">
@@ -707,7 +725,7 @@
             </div>
 
             <div class="modal-footer modal-footer-custom d-flex flex-wrap justify-content-end gap-2">
-                <form id="formViewToggleStatus" action="" method="POST" class="m-0">
+                <form id="formViewToggleStatus" action="" method="POST" class="m-0" onsubmit="return confirmToggleUserStatus(event)">
                     @csrf
                     <button type="submit" id="btnViewToggleStatus" class="btn rounded-pill px-4 fs-13 d-inline-flex align-items-center gap-2" style="background-color: #475569; color: #FFFFFF; border: none;">
                         <i class="bi bi-power"></i>
@@ -1019,6 +1037,9 @@
         if (editDirSelect && unitId) {
             editDirSelect.value = unitId;
         }
+        if ({{ $isValidatorAdmik ? 'true' : 'false' }}) {
+            syncAdmikValidatorPusatGuard(editRoleSelect, editDirSelect);
+        }
 
         const form = document.getElementById('formEditPengguna');
         form.action = `${penggunaBaseUrl}/update/${encodeURIComponent(id)}`;
@@ -1038,6 +1059,7 @@
         const roleId = parseInt(row.getAttribute('data-role-id'), 10);
         const roleName = row.getAttribute('data-role-name') || '-';
         const unitName = row.getAttribute('data-unit-name') || '-';
+        const unitIsPusat = row.getAttribute('data-unit-pusat') === '1';
         const isActive = row.getAttribute('data-is-active') === '1';
         const isCurrent = row.getAttribute('data-is-current') === '1';
         const createdAt = row.getAttribute('data-created-at') || '-';
@@ -1072,6 +1094,8 @@
         const toggleBtn = document.getElementById('btnViewToggleStatus');
         const toggleText = document.getElementById('btnViewToggleStatusText');
         toggleForm.action = `${penggunaBaseUrl}/toggle-status/${encodeURIComponent(id)}`;
+        toggleForm.setAttribute('data-target-name', nama);
+        toggleForm.setAttribute('data-is-active', isActive ? '1' : '0');
         if (isActive) {
             toggleBtn.style.backgroundColor = '#475569';
             toggleBtn.style.color = '#FFFFFF';
@@ -1090,8 +1114,11 @@
         deleteForm.setAttribute('data-target-name', nama);
 
         const isLastSuperAdmin = (roleId === 1 && currentActiveSuperAdmins <= 1);
-        toggleBtn.disabled = (isCurrent && isActive);
-        deleteBtn.disabled = (isCurrent || isLastSuperAdmin);
+        const isReadOnlyPeer = ({{ $isValidatorAdmik ? 'true' : 'false' }} && roleId === 3 && unitIsPusat);
+        toggleForm.classList.toggle('d-none', isReadOnlyPeer);
+        deleteForm.classList.toggle('d-none', isReadOnlyPeer);
+        toggleBtn.disabled = (isCurrent && isActive) || isReadOnlyPeer;
+        deleteBtn.disabled = (isCurrent || isLastSuperAdmin || isReadOnlyPeer);
 
         new bootstrap.Modal(document.getElementById('modalLihatPengguna')).show();
     }
@@ -1110,6 +1137,57 @@
             icon?.classList.replace('bi-eye-slash', 'bi-eye');
         }
     }
+
+    function confirmToggleUserStatus(event) {
+        const form = event.target;
+        const nama = form.getAttribute('data-target-name') || 'pengguna ini';
+        const isActiveNow = form.getAttribute('data-is-active') === '1';
+        const title = isActiveNow ? 'Nonaktifkan Akun?' : 'Aktifkan Akun?';
+        const desc = isActiveNow
+            ? `Apakah Anda yakin ingin menonaktifkan akun "${nama}"? Pengguna tidak dapat login hingga diaktifkan kembali.`
+            : `Apakah Anda yakin ingin mengaktifkan kembali akun "${nama}"?`;
+
+        if (typeof Swal !== 'undefined') {
+            event.preventDefault();
+            Swal.fire({
+                title: title,
+                text: desc,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: isActiveNow ? '#D97706' : '#059669',
+                cancelButtonColor: '#64748B',
+                confirmButtonText: isActiveNow ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
+                cancelButtonText: 'Batal',
+                reverseButtons: true
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    form.submit();
+                }
+            });
+            return false;
+        }
+        return confirm(desc);
+    }
+
+    function syncAdmikValidatorPusatGuard(roleEl, dirEl) {
+        if (!roleEl || !dirEl) return;
+        const isValidatorRole = parseInt(roleEl.value, 10) === 3;
+        Array.from(dirEl.options).forEach(opt => {
+            if (opt.getAttribute('data-is-pusat') === '1') {
+                opt.disabled = isValidatorRole;
+                if (isValidatorRole && opt.selected) {
+                    dirEl.selectedIndex = 0;
+                }
+            }
+        });
+    }
+
+    document.getElementById('create_role')?.addEventListener('change', function () {
+        syncAdmikValidatorPusatGuard(this, document.getElementById('create_direktorat'));
+    });
+    document.getElementById('edit_role')?.addEventListener('change', function () {
+        syncAdmikValidatorPusatGuard(this, document.getElementById('edit_direktorat'));
+    });
 
     function confirmDeleteUser(event) {
         const form = event.target;

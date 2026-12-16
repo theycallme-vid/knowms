@@ -490,6 +490,7 @@
                     @endif
 
                     <div class="form-check form-switch mt-3 pt-2 border-top">
+                        <input type="hidden" name="is_active" value="0">
                         <input class="form-check-input" type="checkbox" role="switch" id="create_is_active" name="is_active" value="1" checked>
                         <label class="form-check-label fs-13 text-dark fw-medium" for="create_is_active">
                             Langsung Aktifkan Akun Pengguna
@@ -645,7 +646,7 @@
                         <div class="col-12 col-sm-8 fs-13 fw-semibold text-dark" id="view_user_email">-</div>
                     </div>
 
-                    <div class="row g-0 align-items-center" style="padding: 0.8rem 1.25rem; border-bottom: 1px solid #E2E8F0;">
+                    <div id="view_user_password_row" class="row g-0 align-items-center" style="padding: 0.8rem 1.25rem; border-bottom: 1px solid #E2E8F0;">
                         <div class="col-12 col-sm-4 fs-12 fw-semibold text-dark d-flex align-items-center gap-2 mb-1 mb-sm-0">
                             <i class="bi bi-key text-dark"></i><span>Password</span>
                         </div>
@@ -704,7 +705,7 @@
             </div>
 
             <div class="modal-footer modal-footer-custom d-flex flex-wrap justify-content-end gap-2">
-                <form id="formViewToggleStatus" action="" method="POST" class="m-0">
+                <form id="formViewToggleStatus" action="" method="POST" class="m-0" onsubmit="return confirmToggleUserStatus(event)">
                     @csrf
                     <button type="submit" id="btnViewToggleStatus" class="btn rounded-pill px-4 fs-13 d-inline-flex align-items-center gap-2" style="background-color: #475569; color: #FFFFFF; border: none;">
                         <i class="bi bi-power"></i>
@@ -1047,6 +1048,10 @@
         document.getElementById('view_user_created').innerText = createdAt;
         document.getElementById('view_user_updated').innerText = updatedAt;
 
+        const passRow = document.getElementById('view_user_password_row');
+        if (passRow) {
+            passRow.classList.toggle('d-none', roleId === 1);
+        }
         const passEl = document.getElementById('view_user_password');
         if (passEl) {
             passEl.type = 'password';
@@ -1069,6 +1074,8 @@
         const toggleBtn = document.getElementById('btnViewToggleStatus');
         const toggleText = document.getElementById('btnViewToggleStatusText');
         toggleForm.action = `${penggunaBaseUrl}/toggle-status/${encodeURIComponent(id)}`;
+        toggleForm.setAttribute('data-target-name', nama);
+        toggleForm.setAttribute('data-is-active', isActive ? '1' : '0');
         if (isActive) {
             toggleBtn.style.backgroundColor = '#475569';
             toggleBtn.style.color = '#FFFFFF';
@@ -1106,6 +1113,37 @@
             input.value = '••••••••';
             icon?.classList.replace('bi-eye-slash', 'bi-eye');
         }
+    }
+
+    function confirmToggleUserStatus(event) {
+        const form = event.target;
+        const nama = form.getAttribute('data-target-name') || 'pengguna ini';
+        const isActiveNow = form.getAttribute('data-is-active') === '1';
+        const title = isActiveNow ? 'Nonaktifkan Akun?' : 'Aktifkan Akun?';
+        const desc = isActiveNow
+            ? `Apakah Anda yakin ingin menonaktifkan akun "${nama}"? Pengguna tidak dapat login hingga diaktifkan kembali.`
+            : `Apakah Anda yakin ingin mengaktifkan kembali akun "${nama}"?`;
+
+        if (typeof Swal !== 'undefined') {
+            event.preventDefault();
+            Swal.fire({
+                title: title,
+                text: desc,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: isActiveNow ? '#D97706' : '#059669',
+                cancelButtonColor: '#64748B',
+                confirmButtonText: isActiveNow ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
+                cancelButtonText: 'Batal',
+                reverseButtons: true
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    form.submit();
+                }
+            });
+            return false;
+        }
+        return confirm(desc);
     }
 
     function confirmDeleteUser(event) {

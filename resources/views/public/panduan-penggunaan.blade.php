@@ -917,5 +917,6 @@
         }
     });
 </script>
+@include('partials.public-idle-timeout')
 </body>
 </html>

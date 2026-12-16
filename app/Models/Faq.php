@@ -87,17 +87,39 @@ class Faq extends Model
     }
 
     /**
-     * Scope: Filter FAQ berdasarkan status pada VERSI TERBARU menggunakan kolom terindeks is_latest
-     * (menggantikan correlated MAX(SUBSTRING_INDEX) subquery yang non-sargable).
+     * Scope: Filter FAQ berdasarkan status pada VERSI TERBARU.
+     * Jika Draf tidak termasuk filter, evaluasi pada versi non-Draf tertinggi agar FAQ yang sudah Terbit
+     * tidak hilang dari daftar/filter saat Data Entry menyimpan revisi Draf baru.
      */
     public function scopeWhereLatestVersionIn($query, array $statuses)
     {
-        return $query->whereExists(function ($sub) use ($statuses) {
+        $includesDraft = in_array('Draf', $statuses, true);
+
+        return $query->whereExists(function ($sub) use ($statuses, $includesDraft) {
             $sub->select(\Illuminate\Support\Facades\DB::raw(1))
                 ->from('tfaqsversion as fv_latest')
                 ->whereColumn('fv_latest.tFaqs_id', 'tfaqs.id')
-                ->where('fv_latest.is_latest', 1)
                 ->whereIn('fv_latest.status', $statuses);
+
+            if ($includesDraft) {
+                $sub->where('fv_latest.is_latest', 1);
+                return;
+            }
+
+            $sub->where('fv_latest.status', '!=', 'Draf')
+                ->whereNotExists(function ($newer) {
+                    $newer->select(\Illuminate\Support\Facades\DB::raw(1))
+                        ->from('tfaqsversion as fv_newer')
+                        ->whereColumn('fv_newer.tFaqs_id', 'fv_latest.tFaqs_id')
+                        ->where('fv_newer.status', '!=', 'Draf')
+                        ->where(function ($tie) {
+                            $tie->whereColumn('fv_newer.version_number', '>', 'fv_latest.version_number')
+                                ->orWhere(function ($eq) {
+                                    $eq->whereColumn('fv_newer.version_number', 'fv_latest.version_number')
+                                        ->whereColumn('fv_newer.id', '>', 'fv_latest.id');
+                                });
+                        });
+                });
         });
     }
 
@@ -169,10 +191,30 @@ class Faq extends Model
         $hasTag = ($tagName !== null && $tagName !== '' && $tagName !== 'Semua');
         $hasDir = ($direktoratId !== null && $direktoratId > 0);
 
+        $includesDraft = in_array('Draf', $statuses, true);
+
         $qb = \Illuminate\Support\Facades\DB::table('tfaqsversion as fv')
             ->join('tfaqs as f', 'f.id', '=', 'fv.tFaqs_id')
-            ->where('fv.is_latest', 1)
             ->whereIn('fv.status', $statuses);
+
+        if ($includesDraft) {
+            $qb->where('fv.is_latest', 1);
+        } else {
+            $qb->where('fv.status', '!=', 'Draf')
+                ->whereNotExists(function ($newer) {
+                    $newer->select(\Illuminate\Support\Facades\DB::raw(1))
+                        ->from('tfaqsversion as fv_newer')
+                        ->whereColumn('fv_newer.tFaqs_id', 'fv.tFaqs_id')
+                        ->where('fv_newer.status', '!=', 'Draf')
+                        ->where(function ($tie) {
+                            $tie->whereColumn('fv_newer.version_number', '>', 'fv.version_number')
+                                ->orWhere(function ($eq) {
+                                    $eq->whereColumn('fv_newer.version_number', 'fv.version_number')
+                                        ->whereColumn('fv_newer.id', '>', 'fv.id');
+                                });
+                        });
+                });
+        }
 
         if ($hasDir) {
             $qb->where('f.tDirektorat_id', $direktoratId);

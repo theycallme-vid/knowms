@@ -23,12 +23,8 @@ class AppServiceProvider extends ServiceProvider
         date_default_timezone_set('Asia/Jakarta');
         \Carbon\Carbon::setLocale('id');
 
-        // Jika diakses melalui ngrok atau tunnel HTTPS, paksa skema HTTPS agar asset CSS/JS tidak terblokir (Mixed Content)
-        if (
-            (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') ||
-            (request()->server('HTTP_X_FORWARDED_PROTO') === 'https') ||
-            str_contains(request()->getHost(), 'ngrok')
-        ) {
+        // Paksa skema HTTPS hanya ketika request sudah dianggap aman (mematuhi konfigurasi TRUSTED_PROXIES)
+        if (request()->isSecure()) {
             URL::forceScheme('https');
         }
     }

@@ -76,10 +76,7 @@
                         </div>
 
                         <div class="form-actions">
-                            <label class="remember-me">
-                                <input type="checkbox" name="remember" id="remember"> Ingat saya
-                            </label>
-                            <a href="#" class="forgot-password">Lupa kata sandi?</a>
+                            <span style="font-size: 12.5px; color: #64748b;">Lupa kata sandi? Hubungi Super Admin atau Validator Unit Anda.</span>
                         </div>
 
                         <button type="submit" class="btn-submit">
@@ -90,7 +87,7 @@
             </main>
 
             <footer class="right-footer">
-                &copy; {{ date('Y') }} KMS &middot; <a href="#">Layanan informasi akademik</a>
+                &copy; {{ date('Y') }} KMS &middot; <a href="{{ route('portal') }}">Kembali ke Portal</a> &middot; <a href="{{ route('public.tentang') }}">Tentang KMS</a>
             </footer>
         </div>
     </div>

@@ -13,7 +13,7 @@ Artisan::command('inspire', function () {
  * Perintah untuk memproses jadwal publikasi FAQ yang sudah tiba waktunya
  */
 Artisan::command('faq:publish-scheduled', function () {
-    $count = FaqVersion::processDueScheduledPublications();
+    $count = FaqVersion::processDueScheduledPublications(true);
     $this->info("Berhasil menerbitkan {$count} FAQ yang telah tiba jadwal publikasinya.");
 })->purpose('Menerbitkan FAQ yang telah tiba jadwal publikasinya');
 

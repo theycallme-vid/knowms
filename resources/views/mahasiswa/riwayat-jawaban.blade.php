@@ -407,6 +407,14 @@
         <h1 class="rv-question-title mb-2">
             {{ $faq->pertanyaan }}
         </h1>
+        @if(!empty($tags))
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                <span class="fs-11 fw-semibold text-uppercase text-muted me-1" style="letter-spacing: 0.04em;">Kata Kunci:</span>
+                @foreach($tags as $tName)
+                    <span class="rv-tag-pill">{{ $tName }}</span>
+                @endforeach
+            </div>
+        @endif
     </div>
 </header>
 
@@ -471,21 +479,7 @@
                                         </div>
                                     </div>
 
-                                    <!-- 2. Kata Kunci -->
-                                    <div class="mb-3">
-                                        <div class="rv-section-label">Kata Kunci</div>
-                                        @if(!empty($v['tags']))
-                                            <div class="d-flex flex-wrap gap-2">
-                                                @foreach($v['tags'] as $tName)
-                                                    <span class="rv-tag-pill">{{ $tName }}</span>
-                                                @endforeach
-                                            </div>
-                                        @else
-                                            <span class="text-muted fs-12">Tidak ada kata kunci</span>
-                                        @endif
-                                    </div>
-
-                                    <!-- 3. Sumber Pustaka -->
+                                    <!-- 2. Sumber Pustaka -->
                                     <div>
                                         <div class="rv-section-label">Sumber Pustaka</div>
                                         @if(!empty($v['source_label']))
@@ -533,12 +527,12 @@
     <div class="mhs-container py-4">
         <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 pb-3 border-bottom border-light">
             <div class="d-flex gap-4">
-                <a href="#" class="footer-link">Tentang KMS</a>
-                <a href="#" class="footer-link">Panduan penggunaan</a>
-                <a href="#" class="footer-link">Kontak layanan akademik</a>
+                <a href="{{ route('public.tentang') }}" class="footer-link">Tentang KMS</a>
+                <a href="{{ route('public.panduan') }}" class="footer-link">Panduan penggunaan</a>
+                <a href="{{ route('layanan.kontak') }}" class="footer-link">Kontak layanan akademik</a>
             </div>
             <div class="fs-11 text-muted">
-                &copy; 2026 Knowledge Management System &middot; Pusat Pengetahuan Mahasiswa
+                &copy; {{ date('Y') }} Knowledge Management System &middot; Pusat Pengetahuan Mahasiswa
             </div>
         </div>
     </div>
@@ -555,5 +549,6 @@
 
 <!-- Bootstrap 5.3 JS Bundle -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+@include('partials.public-idle-timeout')
 </body>
 </html>

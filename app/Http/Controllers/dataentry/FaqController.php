@@ -633,7 +633,7 @@ class FaqController extends Controller
                     $pertanyaanText = trim((string) ($item['pertanyaan'] ?? ''));
 
                     $candidateId = trim((string) ($item['id'] ?? ''));
-                    if ($candidateId === '' || Faq::where('id', $candidateId)->exists()) {
+                    if ($candidateId === '' || Faq::where('id', $candidateId)->lockForUpdate()->exists()) {
                         $faqId = Faq::generateNextId();
                     } else {
                         $faqId = $candidateId;
@@ -1507,10 +1507,12 @@ class FaqController extends Controller
 
         if (!empty($pustaka->upload)) {
             $filename = $pustaka->link ?: 'dokumen-sumber-' . $pustaka->id . '.pdf';
+            $safeFilename = str_replace(['"', "\r", "\n"], '', basename($filename)) ?: ('dokumen-sumber-' . $pustaka->id . '.pdf');
 
             return response($pustaka->upload)
                 ->header('Content-Type', 'application/octet-stream')
-                ->header('Content-Disposition', 'attachment; filename="' . $filename . '"');
+                ->header('X-Content-Type-Options', 'nosniff')
+                ->header('Content-Disposition', 'attachment; filename="' . $safeFilename . '"');
         }
 
         if (!empty($pustaka->link)) {

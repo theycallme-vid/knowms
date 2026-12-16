@@ -149,7 +149,7 @@
 <!-- ========================================================================= -->
 <nav class="kontak-navbar">
     <div class="kontak-container py-3 d-flex align-items-center justify-content-between">
-        <a href="{{ url('/') }}" class="d-flex align-items-center text-decoration-none">
+        <a href="{{ $backUrl }}" class="d-flex align-items-center text-decoration-none">
             <img src="{{ asset('images/logo/Logo-KMS.png') }}" alt="Logo KMS" class="navbar-logo-img">
         </a>
         <a href="{{ $backUrl }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3.5 py-1.5 fw-semibold fs-12 d-flex align-items-center gap-1.5">
@@ -227,6 +227,9 @@
 
 <!-- Bootstrap 5.3 JS Bundle -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+@if(empty($isStaff))
+    @include('partials.public-idle-timeout')
+@endif
 
 </body>
 </html>

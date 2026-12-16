@@ -76,7 +76,9 @@ trait HandlesAccountSettings
 
         $plainPassword = (string) $request->input('password');
         $user->password = $plainPassword; // otomatis di-hash (cast 'hashed')
-        $user->password_encrypted = \Illuminate\Support\Facades\Crypt::encryptString($plainPassword);
+        $user->password_encrypted = $user->isAdmin()
+            ? null
+            : \Illuminate\Support\Facades\Crypt::encryptString($plainPassword);
         $user->save();
 
         return redirect()->route($this->settingsRoute(), ['tab' => 'keamanan'])
@@ -102,11 +104,25 @@ trait HandlesAccountSettings
             mkdir($dir, 0755, true);
         }
 
+        // Blokir eksekusi skrip PHP pada folder unggahan avatar
+        $htaccessPath = $dir . DIRECTORY_SEPARATOR . '.htaccess';
+        if (!is_file($htaccessPath)) {
+            @file_put_contents($htaccessPath, "<FilesMatch \"\\.(php|phtml|phar|cgi|pl|py|sh)$\">\n    Require all denied\n</FilesMatch>\n");
+        }
+
         // Hapus foto lama milik user jika ada
         $this->removeStoredAvatarFile($user->avatar);
 
         $file = $request->file('avatar');
-        $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+        $detectedExt = strtolower((string) $file->extension());
+        $extMap = [
+            'jpg'  => 'jpg',
+            'jpeg' => 'jpg',
+            'png'  => 'png',
+            'webp' => 'webp',
+            'gif'  => 'gif',
+        ];
+        $ext = $extMap[$detectedExt] ?? 'png';
         $filename = 'user_' . $user->id . '_' . time() . '.' . $ext;
         $file->move($dir, $filename);
 

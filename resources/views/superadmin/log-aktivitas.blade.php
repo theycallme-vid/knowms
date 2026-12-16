@@ -157,7 +157,7 @@
                         <div class="min-w-0">
                             <div class="fs-12 text-muted fw-medium">Pengaturan Sistem</div>
                             <div class="fs-24 fw-bold text-dark lh-sm tabular-nums">{{ number_format($modulCounts['sistem'] ?? 0, 0, ',', '.') }}</div>
-                            <div class="fs-11 text-muted">Bobot skor, idle &amp; alert call</div>
+                            <div class="fs-11 text-muted">Bobot skor, batas idle &amp; retensi log</div>
                         </div>
                     </a>
                 </div>

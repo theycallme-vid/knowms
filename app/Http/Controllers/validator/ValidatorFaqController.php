@@ -1929,12 +1929,16 @@ class ValidatorFaqController extends Controller
     }
 
     /**
-     * Ubah status FAQ dari Daftar FAQ Validator Admik maupun Override Manager ADMIK (Super Admin).
+     * Ubah status FAQ dari Daftar FAQ Validator Admik (tidak tersedia untuk Super Admin / Validator Unit).
      */
     public function updateStatus(Request $request, $id)
     {
         if ($this->isUnitContext($request)) {
             abort(403, 'Akses ditolak.');
+        }
+
+        if (Auth::user()?->isAdmin()) {
+            abort(403, 'Super Admin hanya memiliki akses pemantauan (monitoring) dan tidak dapat mengubah status FAQ.');
         }
 
         $request->validate([
@@ -1955,7 +1959,6 @@ class ValidatorFaqController extends Controller
                 DB::rollBack();
                 abort(401, 'Sesi berakhir. Silakan login kembali.');
             }
-            $isAdminOverride = Auth::user()?->isAdmin() ?? false;
             $prevStatus = (string) ($latest?->status ?? 'Draf');
             $prevNorm = strtolower($prevStatus);
             $cleanNote = trim((string) $request->input('catatan', ''));
@@ -1965,18 +1968,16 @@ class ValidatorFaqController extends Controller
                 return redirect()->back()->with('error', "FAQ {$id} belum memiliki versi untuk diperbarui statusnya.");
             }
 
-            if (!$isAdminOverride) {
-                $allowed = match ($request->status) {
-                    'Diterima' => in_array($prevNorm, ['menunggu validasi admik', 'menunggu validasi', 'diterima', 'terbit'], true),
-                    'Terbit'   => in_array($prevNorm, ['diterima', 'terbit'], true),
-                    'Ditolak'  => in_array($prevNorm, ['menunggu validasi admik', 'menunggu validasi', 'diterima', 'terbit'], true),
-                    default    => false,
-                };
-                if (!$allowed) {
-                    DB::rollBack();
-                    return redirect()->back()
-                        ->with('error', "Transisi status {$prevStatus} → {$request->status} tidak valid pada alur Validator Admik.");
-                }
+            $allowed = match ($request->status) {
+                'Diterima' => in_array($prevNorm, ['menunggu validasi admik', 'menunggu validasi', 'diterima', 'terbit'], true),
+                'Terbit'   => in_array($prevNorm, ['diterima', 'terbit'], true),
+                'Ditolak'  => in_array($prevNorm, ['menunggu validasi admik', 'menunggu validasi', 'diterima', 'terbit'], true),
+                default    => false,
+            };
+            if (!$allowed) {
+                DB::rollBack();
+                return redirect()->back()
+                    ->with('error', "Transisi status {$prevStatus} → {$request->status} tidak valid pada alur Validator Admik.");
             }
 
             if (in_array($request->status, ['Diterima', 'Terbit'], true)) {
@@ -2002,8 +2003,8 @@ class ValidatorFaqController extends Controller
             }
             $latest->update($updateData);
 
-            // Jika FAQ ditarik/ditolak dari Daftar FAQ, turunkan juga versi lama yang masih Terbit agar hilang dari portal publik.
-            if (in_array($request->status, ['Diterima', 'Ditolak'], true)) {
+            // Hanya turunkan versi Terbit lama ke Diterima jika yang ditarik/ditolak memang versi Terbit yang sedang tayang (bukan draf/revisi baru).
+            if ($prevNorm === 'terbit' && in_array($request->status, ['Diterima', 'Ditolak'], true)) {
                 FaqVersion::where('tFaqs_id', $faq->id)
                     ->where('id', '!=', $latest->id)
                     ->where('status', 'Terbit')
@@ -2023,16 +2024,6 @@ class ValidatorFaqController extends Controller
             };
 
             $logNote = $cleanNote !== '' ? $cleanNote : null;
-            if ($isAdminOverride) {
-                if ($request->status === 'Terbit' && $prevStatus === 'Terbit') {
-                    $logNote = $logNote ?: 'Ditinjau ulang & dikonfirmasi masih berlaku oleh Manager ADMIK (Super Admin).';
-                } elseif ($request->status === 'Terbit') {
-                    $logNote = $logNote ?: "Diterbitkan langsung melalui hak override Manager ADMIK (dari status {$prevStatus}).";
-                } elseif ($request->status === 'Diterima') {
-                    $logNote = $logNote ?: "Diubah ke status Diterima melalui hak override Manager ADMIK (dari status {$prevStatus}).";
-                }
-            }
-
             FaqValidasiLog::record($faq->id, $latest->id, $logTahap, $logAksi, $validatorId, $logNote);
 
             $actTone = match ($request->status) {
@@ -2040,44 +2031,26 @@ class ValidatorFaqController extends Controller
                 'Diterima' => 'selesai',
                 default    => 'revisi',
             };
-            if ($isAdminOverride) {
-                ActivityLog::record(
-                    'faq',
-                    'override',
-                    'Override Status FAQ (Manager ADMIK)',
-                    "{$latest->id} — {$faq->pertanyaan} ({$prevStatus} → {$request->status})" . ($logNote ? " · {$logNote}" : ''),
-                    'faq',
-                    (string) $faq->id,
-                    "Override · {$request->status}",
-                    $actTone,
-                    (int) $validatorId
-                );
-            } else {
-                $actTitle = match ($request->status) {
-                    'Terbit'   => 'Menerbitkan FAQ',
-                    'Diterima' => 'Menyetujui FAQ (ADMIK)',
-                    default    => 'Menolak / Meminta Revisi FAQ',
-                };
-                ActivityLog::record(
-                    'faq',
-                    $logAksi,
-                    $actTitle,
-                    "{$latest->id} — {$faq->pertanyaan} ({$prevStatus} → {$request->status})" . ($logNote ? " · {$logNote}" : ''),
-                    'faq',
-                    (string) $faq->id,
-                    $request->status,
-                    $actTone,
-                    (int) $validatorId
-                );
-            }
+            $actTitle = match ($request->status) {
+                'Terbit'   => 'Menerbitkan FAQ',
+                'Diterima' => 'Menyetujui FAQ (ADMIK)',
+                default    => 'Menolak / Meminta Revisi FAQ',
+            };
+            ActivityLog::record(
+                'faq',
+                $logAksi,
+                $actTitle,
+                "{$latest->id} — {$faq->pertanyaan} ({$prevStatus} → {$request->status})" . ($logNote ? " · {$logNote}" : ''),
+                'faq',
+                (string) $faq->id,
+                $request->status,
+                $actTone,
+                (int) $validatorId
+            );
 
             DB::commit();
 
-            $successMsg = ($isAdminOverride && $request->status === 'Terbit' && $prevStatus === 'Terbit')
-                ? "FAQ {$id} telah ditinjau ulang dan ditandai mutakhir (Terbit)."
-                : "Status FAQ {$id} berhasil diperbarui menjadi {$request->status}.";
-
-            return redirect()->back()->with('success', $successMsg);
+            return redirect()->back()->with('success', "Status FAQ {$id} berhasil diperbarui menjadi {$request->status}.");
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
             DB::rollBack();
             throw $e;
@@ -2698,7 +2671,7 @@ class ValidatorFaqController extends Controller
                     $pertanyaanText = trim((string) ($item['pertanyaan'] ?? ''));
 
                     $candidateId = trim((string) ($item['id'] ?? ''));
-                    if ($candidateId === '' || Faq::where('id', $candidateId)->exists()) {
+                    if ($candidateId === '' || Faq::where('id', $candidateId)->lockForUpdate()->exists()) {
                         $faqId = Faq::generateNextId();
                     } else {
                         $faqId = $candidateId;

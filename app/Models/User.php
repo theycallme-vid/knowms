@@ -32,12 +32,12 @@ class User extends Authenticatable
     ];
 
     /**
-     * Ambil kata sandi terdekripsi khusus untuk Super Admin yang sedang login.
+     * Ambil kata sandi terdekripsi khusus untuk Super Admin yang sedang login (kecuali milik akun Super Admin sendiri/lain).
      */
     public function getViewablePassword(): string
     {
         $viewer = \Illuminate\Support\Facades\Auth::user();
-        if (!$viewer || !$viewer->isAdmin() || empty($this->password_encrypted)) {
+        if (!$viewer || !$viewer->isAdmin() || $this->isAdmin() || empty($this->password_encrypted)) {
             return '';
         }
         try {

@@ -201,13 +201,21 @@
                                         <td style="text-align: right;">
                                             <div class="d-inline-flex align-items-center gap-2">
                                                 @if($tag->canBeModifiedBy(auth()->user()))
-                                                    <button type="button" class="btn-action btn-action-edit" onclick="openEditTagModal('{{ $tag->id }}', '{{ addslashes($tag->nama) }}')">
+                                                    <button type="button"
+                                                            class="btn-action btn-action-edit"
+                                                            data-id="{{ $tag->id }}"
+                                                            data-nama="{{ $tag->nama }}"
+                                                            onclick="openEditTagModal(this.dataset.id, this.dataset.nama)">
                                                         <i class="bi bi-pencil"></i> Ubah
                                                     </button>
                                                     <form action="{{ route('dataentry.katakunci.destroy', $tag->id) }}" method="POST" id="del-tag-{{ $tag->id }}" class="d-inline">
                                                         @csrf
                                                         @method('DELETE')
-                                                        <button type="button" class="btn-table-delete" onclick="confirmDeleteTag('{{ $tag->id }}', '{{ addslashes($tag->nama) }}')">
+                                                        <button type="button"
+                                                                class="btn-table-delete"
+                                                                data-id="{{ $tag->id }}"
+                                                                data-nama="{{ $tag->nama }}"
+                                                                onclick="confirmDeleteTag(this.dataset.id, this.dataset.nama)">
                                                             <i class="bi bi-trash3"></i> Hapus
                                                         </button>
                                                     </form>
@@ -438,7 +446,7 @@
             toast: true,
             position: 'top-end',
             icon: 'success',
-            title: "{{ session('success') }}",
+            title: {{ \Illuminate\Support\Js::from(session('success')) }},
             showConfirmButton: false,
             timer: 3500
         });
@@ -450,7 +458,7 @@
         Swal.fire({
             icon: 'error',
             title: 'Perhatian',
-            text: "{{ session('error') }}",
+            text: {{ \Illuminate\Support\Js::from(session('error')) }},
             confirmButtonColor: '#85172C'
         });
     });

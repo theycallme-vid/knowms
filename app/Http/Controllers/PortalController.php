@@ -122,13 +122,16 @@ class PortalController extends Controller
 
         $kodeAngkatan  = session('kode_angkatan');
         $tahunAngkatan = session('tahun_angkatan') ?: ($kodeAngkatan ? ('20' . $kodeAngkatan) : null);
+        $settings      = Setting::allIntValues();
 
         return [
-            'isGuest'         => $isGuest,
-            'namaFakultas'    => $isGuest ? 'Tamu' : ($namaFakultas ?: 'Umum (Semua Fakultas)'),
-            'tahunAngkatan'   => $isGuest ? null : $tahunAngkatan,
-            'homeUrl'         => $isGuest ? route('guest.faq') : route('mahasiswa.faq'),
-            'endSessionUrl'   => $isGuest ? route('guest.end-session') : route('portal.end-session'),
+            'isGuest'              => $isGuest,
+            'namaFakultas'         => $isGuest ? 'Tamu' : ($namaFakultas ?: 'Umum (Semua Fakultas)'),
+            'tahunAngkatan'        => $isGuest ? null : $tahunAngkatan,
+            'homeUrl'              => $isGuest ? route('guest.faq') : route('mahasiswa.faq'),
+            'endSessionUrl'        => $isGuest ? route('guest.end-session') : route('portal.end-session'),
+            'idleTimeoutSeconds'   => $settings['idle_timeout_seconds'] ?? 30,
+            'idleCountdownSeconds' => $settings['idle_countdown_seconds'] ?? 10,
         ];
     }
 

@@ -58,10 +58,9 @@ Route::middleware(['auth', 'role:Super Admin'])->group(function () {
         ->middleware('throttle:60,1')
         ->name('superadmin.dashboard.explorer');
 
-    // Daftar FAQ Super Admin (Monitoring + Hak Override Manager ADMIK)
+    // Daftar FAQ Super Admin (Khusus Pemantauan / Monitoring)
     Route::get('/superadmin/daftar-faq', [ValidatorFaqController::class, 'index'])->name('superadmin.daftarFAQ');
     Route::get('/superadmin/faq/{id}/detail', [ValidatorFaqController::class, 'show'])->name('superadmin.faq.show');
-    Route::post('/superadmin/faq/{id}/status', [ValidatorFaqController::class, 'updateStatus'])->name('superadmin.faq.updateStatus');
 
     // Daftar Kata Kunci & Sumber Pustaka Super Admin (Sama seperti Validator)
     Route::get('/superadmin/kata-kunci', [ValidatorFaqController::class, 'kataKunciIndex'])->name('superadmin.katakunci');

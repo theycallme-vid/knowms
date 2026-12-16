@@ -67,16 +67,20 @@ class LayananAkademikController extends Controller
             ? "Halo Admin Layanan Akademik KMS, saya pengunjung (Guest) ingin berkonsultasi mengenai pertanyaan/informasi akademik yang belum saya temukan di FAQ."
             : "Halo Admin Layanan Akademik KMS, saya mahasiswa ingin berkonsultasi mengenai pertanyaan/informasi akademik yang belum saya temukan di FAQ.";
         $waUrl = "https://wa.me/{$whatsappNumber}?text=" . urlencode($whatsappDefaultText);
+        $settings = \App\Models\Setting::allIntValues();
 
         return view('layanan.kontak', [
-            'userName'          => $userName,
-            'userRole'          => $userRole,
-            'userEmail'         => $userEmail,
-            'isStaff'           => $isStaff,
-            'whatsappNumber'    => $whatsappNumber,
-            'formattedWaNumber' => $formattedWaNumber,
-            'waUrl'             => $waUrl,
-            'backUrl'           => $isGuest ? route('guest.faq') : route('mahasiswa.faq'),
+            'userName'             => $userName,
+            'userRole'             => $userRole,
+            'userEmail'            => $userEmail,
+            'isStaff'              => $isStaff,
+            'whatsappNumber'       => $whatsappNumber,
+            'formattedWaNumber'    => $formattedWaNumber,
+            'waUrl'                => $waUrl,
+            'backUrl'              => $isGuest ? route('guest.faq') : route('mahasiswa.faq'),
+            'endSessionUrl'        => $isGuest ? route('guest.end-session') : route('portal.end-session'),
+            'idleTimeoutSeconds'   => $settings['idle_timeout_seconds'] ?? 30,
+            'idleCountdownSeconds' => $settings['idle_countdown_seconds'] ?? 10,
         ]);
     }
 }

@@ -224,7 +224,12 @@
                                             </button>
 
                                             @if(!$dir->is_pusat)
-                                                <form action="{{ $unitBaseUrl }}/toggle-status/{{ $dir->id }}" method="POST" class="d-inline">
+                                                <form action="{{ $unitBaseUrl }}/toggle-status/{{ $dir->id }}"
+                                                      method="POST"
+                                                      class="d-inline"
+                                                      data-nama="{{ $dir->nama }}"
+                                                      data-active="{{ $dir->is_active ? '1' : '0' }}"
+                                                      onsubmit="return confirmToggleUnitStatus(event, this)">
                                                     @csrf
                                                     <button type="submit"
                                                             class="btn-action-icon"
@@ -278,6 +283,7 @@
                     </div>
 
                     <div class="form-check form-switch mt-3 pt-2 border-top">
+                        <input type="hidden" name="is_active" value="0">
                         <input class="form-check-input" type="checkbox" role="switch" id="create_unit_active" name="is_active" value="1" checked>
                         <label class="form-check-label fs-13 text-dark fw-medium" for="create_unit_active">
                             Langsung Aktifkan Unit
@@ -511,6 +517,39 @@
         });
         applyUnitTableFilters();
     };
+
+    function confirmToggleUnitStatus(event, form) {
+        if (!form) return true;
+        if (form.dataset.confirmedToggle === '1') return true;
+        const nama = form.getAttribute('data-nama') || 'unit ini';
+        const isActiveNow = form.getAttribute('data-active') === '1';
+        const title = isActiveNow ? 'Konfirmasi Nonaktifkan Unit' : 'Konfirmasi Aktifkan Unit';
+        const desc = isActiveNow
+            ? `Nonaktifkan unit "${nama}"? Seluruh staf pada unit ini akan otomatis keluar dan tidak dapat masuk hingga unit diaktifkan kembali.`
+            : `Aktifkan kembali unit "${nama}" agar ruang kerja staf unit dapat digunakan?`;
+
+        if (typeof Swal !== 'undefined') {
+            event.preventDefault();
+            Swal.fire({
+                title: title,
+                text: desc,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: isActiveNow ? '#DC2626' : '#059669',
+                cancelButtonColor: '#64748B',
+                confirmButtonText: isActiveNow ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
+                cancelButtonText: 'Batal',
+                reverseButtons: true
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    form.dataset.confirmedToggle = '1';
+                    form.submit();
+                }
+            });
+            return false;
+        }
+        return confirm(desc);
+    }
 
     document.getElementById('unitSearchInput')?.addEventListener('input', applyUnitTableFilters);
 </script>

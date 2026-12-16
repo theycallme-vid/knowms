@@ -388,10 +388,10 @@
                 </div>
             </div>
 
-            <!-- Row 3: Pantauan per Unit / Fakultas, Kesehatan & Kesegaran Konten (#4 + 1.4), Panggilan & Tindakan Cepat (1.3 + #3) -->
+            <!-- Row 3: Pantauan per Unit / Fakultas & Kesehatan & Kesegaran Konten -->
             <div class="row g-3 g-xl-4 mb-4">
                 <!-- Col 1: Pantauan per Unit / Fakultas -->
-                <div class="col-12 col-lg-6 col-xl-5">
+                <div class="col-12 col-lg-6 col-xl-6">
                     <div class="card-custom d-flex flex-column justify-content-between">
                         <div>
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
@@ -435,7 +435,7 @@
                 </div>
 
                 <!-- Col 2 (#4 Fix + 1.4 Stale): Kesehatan & Kesegaran Konten -->
-                <div class="col-12 col-lg-6 col-xl-4">
+                <div class="col-12 col-lg-6 col-xl-6">
                     <div class="card-custom d-flex flex-column justify-content-between">
                         <div>
                             <h2 class="fw-bold fs-15 text-dark mb-3">Kesehatan &amp; kesegaran konten</h2>
@@ -518,78 +518,6 @@
                                     </div>
                                 </div>
                             @endif
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Col 3 (1.3 Call Monitor + Ringkasan Layanan & Audit) -->
-                <div class="col-12 col-xl-3">
-                    <div class="card-custom d-flex flex-column justify-content-between">
-                        <div>
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <h2 class="fw-bold fs-15 text-dark mb-0">Panggilan konsultasi</h2>
-                                <span class="fs-11 text-muted">7 hari</span>
-                            </div>
-
-                            <div class="call-mini-grid mb-2">
-                                <div class="call-mini-cell">
-                                    <div class="fw-bold fs-16 text-dark tabular-nums">{{ $callStats->weekly_total ?? 0 }}</div>
-                                    <div class="fs-10 text-muted">Masuk</div>
-                                </div>
-                                <div class="call-mini-cell">
-                                    <div class="fw-bold fs-16 text-success tabular-nums">{{ $callStats->answered ?? 0 }}</div>
-                                    <div class="fs-10 text-muted">Terlayani</div>
-                                </div>
-                                <div class="call-mini-cell">
-                                    <div class="fw-bold fs-16 {{ ($callStats->missed_or_waiting ?? 0) > 0 ? 'text-danger' : 'text-dark' }} tabular-nums">{{ $callStats->missed_or_waiting ?? 0 }}</div>
-                                    <div class="fs-10 text-muted">Terlewat</div>
-                                </div>
-                            </div>
-
-                            <div class="d-flex flex-column gap-1.5 fs-11 text-muted mb-3 pb-3 border-bottom border-light">
-                                @if(($callStats->waiting_now ?? 0) > 0)
-                                    <div class="text-danger fw-semibold">
-                                        <i class="bi bi-telephone-inbound-fill me-1"></i>{{ $callStats->waiting_now }} panggilan sedang menunggu dijawab.
-                                    </div>
-                                @endif
-                                @if(!empty($callStats->top_fakultas))
-                                    <div>
-                                        Terbanyak dari: <strong class="text-dark">{{ $callStats->top_fakultas }}</strong>
-                                    </div>
-                                @elseif(($callStats->waiting_now ?? 0) === 0)
-                                    <div>Belum ada panggilan langsung dalam 7 hari terakhir.</div>
-                                @endif
-                            </div>
-
-                            <div class="mb-2">
-                                <div class="fs-11 fw-bold text-uppercase text-muted mb-1.5" style="letter-spacing: 0.05em;">Unit Penerima Alert Call</div>
-                                @if(!empty($callStats->target_units))
-                                    <div class="d-flex flex-wrap gap-1">
-                                        @foreach($callStats->target_units as $targetUnitName)
-                                            <span class="badge rounded-pill" style="background-color: #F8FAFC; color: #334155; border: 1px solid #E2E8F0; font-weight: 600;">
-                                                {{ $targetUnitName }}
-                                            </span>
-                                        @endforeach
-                                    </div>
-                                @else
-                                    <div class="fs-11 text-muted">Belum ada unit penerima yang ditetapkan.</div>
-                                @endif
-                            </div>
-                        </div>
-
-                        <div class="pt-3 mt-2 border-top border-light no-print">
-                            <a href="{{ route('superadmin.logAktivitas') }}" class="quick-action-item mb-0" style="background-color: #FAF9F5; border: 1px solid #EAEAE4;">
-                                <div class="d-flex align-items-center gap-2 min-w-0">
-                                    <div class="stat-icon" style="width: 32px; height: 32px; background-color: #FCEEEF; color: #85172C;">
-                                        <i class="bi bi-clock-history fs-6"></i>
-                                    </div>
-                                    <div class="min-w-0">
-                                        <div class="fw-bold fs-13 text-dark lh-sm text-truncate">Log Aktivitas Sistem</div>
-                                        <div class="fs-11 text-muted text-truncate">Audit FAQ, akun, unit &amp; sistem</div>
-                                    </div>
-                                </div>
-                                <i class="bi bi-chevron-right text-muted fs-12"></i>
-                            </a>
                         </div>
                     </div>
                 </div>

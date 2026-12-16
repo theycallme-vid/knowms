@@ -43,10 +43,10 @@ class FaqVersion extends Model
             if (!empty($model->id)) {
                 $model->version_number = self::extractVersionNumber((string) $model->id);
             }
-            if ($model->jawaban !== null) {
+            if ($model->jawaban !== null && $model->isDirty('jawaban')) {
                 $model->jawaban = self::sanitizeAnswerHtml((string) $model->jawaban);
             }
-            if ($model->jawaban_sebelumnya !== null) {
+            if ($model->jawaban_sebelumnya !== null && $model->isDirty('jawaban_sebelumnya')) {
                 $model->jawaban_sebelumnya = self::sanitizeAnswerHtml((string) $model->jawaban_sebelumnya);
             }
         });
@@ -78,7 +78,8 @@ class FaqVersion extends Model
         }
 
         if (!preg_match('/<\/?[a-z][a-z0-9]*\b[^>]*>/i', $text)) {
-            return nl2br(htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), false);
+            $plain = trim(str_ireplace(['&nbsp;', '&amp;nbsp;', "\xC2\xA0"], ' ', $text));
+            return nl2br(htmlspecialchars($plain, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), false);
         }
 
         $allowedTags = ['b', 'strong', 'i', 'em', 'u', 'ol', 'ul', 'li', 'p', 'br', 'div'];

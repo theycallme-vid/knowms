@@ -449,7 +449,10 @@
                             @endphp
                             <div class="source-option p-3 border rounded-3 mb-2 d-flex align-items-center justify-content-between"
                                  style="cursor: pointer;"
-                                 onclick="selectSource('{{ $p->id }}', '{{ addslashes($pJudul) }}', '{{ $pIsFile ? 'Berkas Dokumen' : 'Tautan Rujukan' }}')">
+                                 data-source-id="{{ $p->id }}"
+                                 data-source-judul="{{ $pJudul }}"
+                                 data-source-kind="{{ $pIsFile ? 'Berkas Dokumen' : 'Tautan Rujukan' }}"
+                                 onclick="selectSource(this.dataset.sourceId, this.dataset.sourceJudul, this.dataset.sourceKind)">
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="stat-icon" style="width: 36px; height: 36px; background-color: {{ $pIsFile ? '#EFF6FF' : '#F0FDF4' }}; color: {{ $pIsFile ? '#2563EB' : '#16A34A' }};">
                                         <i class="bi {{ $pIsFile ? 'bi-file-earmark-pdf' : 'bi-link-45deg' }}"></i>

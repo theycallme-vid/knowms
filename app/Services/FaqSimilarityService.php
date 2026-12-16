@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Contracts\Search\FaqRetrieverInterface;
-use App\Contracts\Search\SemanticRetrieverInterface;
 use App\Models\Faq;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -1063,14 +1062,6 @@ class FaqSimilarityService implements FaqRetrieverInterface
         $ranked = $this->rankCandidates($query, $candidates, true, $strategy, $threshold, $limit);
         $results = $ranked['results'];
 
-        // Hook opsional untuk penggabungan RRF dengan SemanticRetrieverInterface di masa depan
-        if (($options['semantic_retriever'] ?? null) instanceof SemanticRetrieverInterface) {
-            /** @var SemanticRetrieverInterface $semRetriever */
-            $semRetriever = $options['semantic_retriever'];
-            $semResponse = $semRetriever->retrieve($query, ['limit' => $limit * 2]);
-            $results = $this->fuseWithSemanticResults($results, $semResponse['results'] ?? [], $limit);
-        }
-
         $computeMs = (hrtime(true) - $tCompStart) / 1e6;
         $totalMs = (hrtime(true) - $t0) / 1e6;
 
@@ -1788,50 +1779,6 @@ class FaqSimilarityService implements FaqRetrieverInterface
         }
 
         return $ranks;
-    }
-
-    /**
-     * Penggabungan RRF opsional antara kandidat leksikal (BM25) dan kandidat semantic retriever di masa depan.
-     *
-     * @param  array<int, array<string, mixed>>  $lexicalResults
-     * @param  array<int, array<string, mixed>>  $semanticResults
-     * @return array<int, array<string, mixed>>
-     */
-    private function fuseWithSemanticResults(array $lexicalResults, array $semanticResults, int $limit): array
-    {
-        if (empty($semanticResults)) {
-            return array_slice($lexicalResults, 0, $limit);
-        }
-
-        $byId = [];
-        foreach ($lexicalResults as $rIdx => $item) {
-            $id = (string) $item['id'];
-            $byId[$id] = [
-                'item' => $item,
-                'rrf'  => 0.65 / ($this->rrfK + $rIdx + 1),
-            ];
-        }
-
-        foreach ($semanticResults as $sIdx => $sItem) {
-            $id = (string) ($sItem['id'] ?? '');
-            if ($id === '') {
-                continue;
-            }
-            $semRrf = 0.35 / ($this->rrfK + $sIdx + 1);
-            if (isset($byId[$id])) {
-                $byId[$id]['rrf'] += $semRrf;
-            } elseif (empty($sItem['constraint_penalty'])) {
-                $byId[$id] = [
-                    'item' => $sItem,
-                    'rrf'  => $semRrf,
-                ];
-            }
-        }
-
-        $merged = array_values($byId);
-        usort($merged, fn ($a, $b) => $b['rrf'] <=> $a['rrf']);
-
-        return array_slice(array_map(fn ($m) => $m['item'], $merged), 0, $limit);
     }
 
     // =========================================================================

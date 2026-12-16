@@ -31,7 +31,7 @@ Sistem ini memastikan setiap informasi akademik—mulai dari KRS, registrasi ula
 - **Rekomendasi FAQ Personal**: Daftar FAQ terurut otomatis berdasarkan fakultas, angkatan/semester, dan riwayat akses populer.
 - **Pencarian Cerdas (Okapi BM25 + Typo Recovery)**: Mendukung bahasa sehari-hari, singkatan kampus, parafrasa, toleransi salah ketik ringan, serta menjaga makna negasi (`boleh` vs `tidak boleh`, `wajib` vs `tidak wajib`) dan angka (SKS, IPK, semester).
 - **Riwayat Versi Jawaban & Sumber Pustaka**: Mahasiswa dapat melihat riwayat pembaruan jawaban tiap versi serta membuka tautan/dokumen rujukan resmi secara langsung.
-- **Interaksi & Layanan Kontak**: Memberikan feedback (*Ya, membantu* / *Belum*), mengakses **Hubungi Layanan Akademik** (panggilan audio/video Jitsi & hotline), serta proteksi **auto-logout idle timeout** untuk perangkat bersama/kios.
+- **Interaksi & Layanan Kontak**: Memberikan feedback (*Ya, membantu* / *Belum*), mengakses **Hubungi Layanan Akademik** (Hotline WhatsApp QR Resmi), serta proteksi **auto-logout idle timeout** untuk perangkat bersama/kios.
 
 ### 2. Tamu / Umum (Guest)
 - **Akses Publik Tanpa Login/NRP**: Masuk langsung dari tombol **Umum** di Portal untuk menelusuri seluruh FAQ yang telah berstatus **Terbit**.
@@ -51,7 +51,7 @@ Sistem ini memastikan setiap informasi akademik—mulai dari KRS, registrasi ula
 ### 5. Validator Admik (Direktorat Akademik / Pusat)
 - **Validasi Akhir & Publikasi**: Menyetujui atau menolak pengajuan lintas unit, menerbitkan FAQ secara langsung, maupun **menjadwalkan waktu publikasi** otomatis.
 - **Manajemen Unit / Direktorat**: Menambah, mengubah, mengaktifkan, atau menonaktifkan unit/fakultas di dalam sistem.
-- **Pengelolaan Sumber Pustaka, Kata Kunci, & Alert Call**: Mengatur rujukan resmi, taksonomi kata kunci, notifikasi panggilan layanan akademik, serta memantau **Dashboard Analitik**.
+- **Pengelolaan Sumber Pustaka & Kata Kunci**: Mengatur rujukan resmi, taksonomi kata kunci, serta memantau **Dashboard Analitik**.
 
 ### 6. Super Admin
 - **Dashboard Analitik Menyeluruh**: Memantau statistik total FAQ, distribusi status, aktivitas pencarian, views, likes/dislikes, dan performa layanan.

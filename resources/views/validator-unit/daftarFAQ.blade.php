@@ -928,7 +928,7 @@
             toast: true,
             position: 'top-end',
             icon: 'success',
-            title: "{{ session('success') }}",
+            title: {{ \Illuminate\Support\Js::from(session('success')) }},
             showConfirmButton: false,
             timer: 3500
         });
@@ -940,7 +940,7 @@
         Swal.fire({
             icon: 'error',
             title: 'Perhatian',
-            text: "{{ session('error') }}",
+            text: {{ \Illuminate\Support\Js::from(session('error')) }},
             confirmButtonColor: '#85172C'
         });
     });
