@@ -19,6 +19,11 @@ class UserSeeder extends Seeder
             ?? Direktorat::where('nama', 'Direktorat Akademik')->value('id')
             ?? 1;
 
+        $dirFakultasTeknik = Direktorat::firstOrCreate(
+            ['nama' => 'Fakultas Teknik'],
+            ['is_pusat' => false, 'is_active' => true]
+        )->id;
+
         $users = [
             [
                 'nama'               => 'SuperAdminKMS',
@@ -48,6 +53,26 @@ class UserSeeder extends Seeder
                 'password_encrypted' => Crypt::encryptString('validator123'),
                 'tRoles_id'          => 3,
                 'tDirektorat_id'     => $dirAkademik,
+                'is_active'          => 1,
+            ],
+            [
+                'nama'               => 'Validator Fakultas Teknik',
+                'email'              => 'validatorft@gmail.com',
+                'npk'                => 'VAL-FT-001',
+                'password'           => Hash::make('validatorft123'),
+                'password_encrypted' => Crypt::encryptString('validatorft123'),
+                'tRoles_id'          => 3,
+                'tDirektorat_id'     => $dirFakultasTeknik,
+                'is_active'          => 1,
+            ],
+            [
+                'nama'               => 'Data Entry Fakultas Teknik',
+                'email'              => 'dataentryft@gmail.com',
+                'npk'                => 'DTE-FT-001',
+                'password'           => Hash::make('dataft123'),
+                'password_encrypted' => Crypt::encryptString('dataft123'),
+                'tRoles_id'          => 2,
+                'tDirektorat_id'     => $dirFakultasTeknik,
                 'is_active'          => 1,
             ],
         ];

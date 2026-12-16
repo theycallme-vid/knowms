@@ -507,7 +507,7 @@
                                             </div>
                                         @else
                                             <div class="status-cell-stack">
-                                                <span class="badge-status {{ $statusClass }}" style="{{ $status === 'Menunggu Validasi Unit' ? 'background-color:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE;' : '' }}">
+                                               <span class="badge-status {{ $statusClass }}" style="{{ $status === 'Menunggu Validasi Unit' ? 'background-color:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE;' : ($status === 'Terbit' ? 'color:#FFFFFF;' : '') }}">
                                                     <i class="bi {{ $statusIcon }}"></i>
                                                     {{ $statusLabel }}
                                                 </span>

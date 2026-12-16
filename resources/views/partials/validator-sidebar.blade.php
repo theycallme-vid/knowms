@@ -24,6 +24,10 @@
 
         <!-- Navigation Links -->
         <nav class="nav flex-column">
+            <a href="{{ route($sbPrefix . 'dashboard') }}" class="nav-link-custom {{ $activeKey === 'dashboard' ? 'active' : '' }}">
+                <i class="bi bi-grid"></i>
+                <span>Dashboard</span>
+            </a>
             <a href="{{ route($sbPrefix . 'daftarFAQ') }}" class="nav-link-custom {{ $activeKey === 'daftarFAQ' ? 'active' : '' }}">
                 <i class="bi bi-journal-text"></i>
                 <span>Daftar FAQ</span>

@@ -11,6 +11,35 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
 
+/**
+ *
+ * GUNANYA UNTUK APA?
+ * 1. Deteksi Duplikat & Kemiripan FAQ (Internal: Data Entry, Validator, Import File)
+ *    Mencegah staf membuat pertanyaan FAQ yang sama persis atau maknanya mirip
+ *    dengan FAQ yang sudah ada di database (status Draf, Menunggu Validasi, Terbit, dll).
+ * 2. Mesin Pencarian FAQ Publik (Portal Mahasiswa & Guest)
+ *    Mencari FAQ berstatus 'Terbit' yang paling relevan dengan kata kunci mahasiswa,
+ *    sekaligus mengekspor kamus bahasa ke JavaScript via clientLexicon().
+ *
+ * BAGAIMANA CARA KERJANYA? (Pipeline 5 Tahap)
+ * 1. Normalisasi & Kamus Bahasa (Kelompok 1 & 2):
+ *    Membersihkan HTML/tanda baca, mengubah kata gaul/tidak baku ('gimana' -> 'bagaimana'),
+ *    mengekspansi singkatan kampus ('krs' -> 'kartu rencana studi'), dan mencari kata dasar
+ *    secara konservatif agar istilah akademik tidak rusak.
+ * 2. Pengambilan Kandidat FAQ (Kelompok 3):
+ *    Mengambil daftar FAQ pembanding dari database (semua status untuk cek duplikat internal,
+ *    atau khusus status 'Terbit' untuk pencarian publik) dengan dukungan cache memori.
+ * 3. Perankingan BM25 + Trigram Typo + RRF (Kelompok 5):
+ *    Menghitung skor relevansi kata menggunakan Okapi BM25, ditambah toleransi salah ketik
+ *    (typo) memakai Trigram Dice, lalu menggabungkan peringkatnya dengan Reciprocal Rank Fusion (RRF).
+ * 4. Proteksi Makna (Kelompok 6):
+ *    Memberi penalti jika ada perbedaan makna krusial seperti negasi ('tidak' vs tanpa 'tidak'),
+ *    angka/batas (mis. IPK 2.75 vs 3.00), atau konflik fakultas berbeda (FT vs FK).
+ * 5. Pintu Masuk Utama (Kelompok 4):
+ *    - analyzeQuestion()     : dipakai cek duplikat saat buat/edit/validasi/import FAQ.
+ *    - searchPublishedFaqs() : dipakai pencarian FAQ publik mahasiswa/guest.
+ * =============================================================================
+ */
 class FaqSimilarityService implements FaqRetrieverInterface
 {
     // =========================================================================

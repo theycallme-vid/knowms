@@ -470,7 +470,11 @@ class PenggunaAksesController extends Controller
             $faqInteractionRows = [];
         }
 
-        return view('superadmin.dashboard', compact(
+        $dashboardView = auth()->user()?->isValidatorAdmik()
+            ? 'validator.dashboard'
+            : 'superadmin.dashboard';
+
+        return view($dashboardView, compact(
             'nowJkt',
             'totalFaq',
             'totalFaqNonDraft',
