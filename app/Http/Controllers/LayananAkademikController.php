@@ -61,8 +61,17 @@ class LayananAkademikController extends Controller
 
 
         // Data Hotline WhatsApp Resmi
-        $whatsappNumber = (string) (config('app.whatsapp_hotline') ?: self::DEFAULT_WHATSAPP);
-        $formattedWaNumber = '+62 ' . substr($whatsappNumber, 2, 3) . '-' . substr($whatsappNumber, 5, 4) . '-' . substr($whatsappNumber, 9);
+        $rawWa = preg_replace('/\D+/', '', (string) (config('app.whatsapp_hotline') ?: self::DEFAULT_WHATSAPP)) ?? '';
+        if (str_starts_with($rawWa, '0')) {
+            $rawWa = '62' . substr($rawWa, 1);
+        }
+        $whatsappNumber = $rawWa !== '' ? $rawWa : self::DEFAULT_WHATSAPP;
+        $localWa = str_starts_with($whatsappNumber, '62') ? substr($whatsappNumber, 2) : $whatsappNumber;
+        $formattedWaNumber = '+62 ' . implode('-', array_filter([
+            substr($localWa, 0, 3),
+            substr($localWa, 3, 4),
+            substr($localWa, 7),
+        ], fn ($p) => $p !== ''));
         $whatsappDefaultText = $isGuest
             ? "Halo Admin Layanan Akademik KMS, saya pengunjung (Guest) ingin berkonsultasi mengenai pertanyaan/informasi akademik yang belum saya temukan di FAQ."
             : "Halo Admin Layanan Akademik KMS, saya mahasiswa ingin berkonsultasi mengenai pertanyaan/informasi akademik yang belum saya temukan di FAQ.";

@@ -106,6 +106,13 @@
 
             <!-- INPUT NRP -->
             <div id="paneNrp">
+                @if(session('error'))
+                    <div class="nrp-error-box mb-3" role="alert">
+                        <i class="bi bi-exclamation-circle-fill flex-shrink-0"></i>
+                        <span>{{ session('error') }}</span>
+                    </div>
+                @endif
+
                 <form id="portalNrpForm" action="{{ route('portal.session') }}" method="POST" novalidate>
                     @csrf
                     <label for="nrpInput" class="portal-label">

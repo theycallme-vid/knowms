@@ -92,9 +92,15 @@ class FaqController extends Controller
                 'dataEntry',
                 'direktorat',
                 'tags',
-                'versions' => fn ($q) => $q->where('status', '!=', 'Draf')
-                    ->orderByDesc('version_number')
-                    ->orderBy('updated_at', 'desc'),
+                'versions' => function ($q) use ($scope) {
+                    if ($scope === 'publik') {
+                        $q->where('status', 'Terbit');
+                    } else {
+                        $q->where('status', '!=', 'Draf');
+                    }
+                    $q->orderByDesc('version_number')
+                        ->orderBy('updated_at', 'desc');
+                },
                 'versions.daftarPustaka',
                 'versions.validator',
             ]);
@@ -1323,6 +1329,7 @@ class FaqController extends Controller
             }
 
             $deletedPertanyaan = (string) $faq->pertanyaan;
+            DB::table('tlogmahasiswa')->where('tFaqs_id', $faq->id)->update(['tFaqs_id' => null]);
             $faq->tags()->detach();
             $faq->versions()->delete();
             $faq->delete();

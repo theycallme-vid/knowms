@@ -716,4 +716,56 @@ class WorkflowAndAuditFixesTest extends TestCase
         $this->assertSame(['Terbit' => 1], Faq::countLatestByStatus(['Terbit'], null, 2));
         $this->assertSame(['FAQ-0012'], Faq::whereLatestVersionIn(['Terbit'])->pluck('id')->all());
     }
+
+    public function test_uas_crud_fixes_delete_faq_with_logs_rename_pusat_inactive_logout_and_de_publik_scope(): void
+    {
+        // 1. Validator ADMIK hapus FAQ yang memiliki log mahasiswa -> sukses & tFaqs_id jadi NULL
+        Faq::create(['id' => 'FAQ-0020', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'FAQ Berlog']);
+        FaqVersion::create(['id' => 'FAQ-0020-V1', 'tFaqs_id' => 'FAQ-0020', 'jawaban' => '<p>Isi</p>', 'status' => 'Terbit', 'is_latest' => true]);
+        DB::table('tlogmahasiswa')->insert([
+            'jenis_interaksi' => 'view', 'keyword' => 'buka-faq', 'hasil' => 1, 'waktu_pencarian' => now(), 'tFaqs_id' => 'FAQ-0020',
+        ]);
+
+        $this->actingAs($this->validatorAdmik)
+            ->from(route('validator.daftarFAQ'))
+            ->delete(route('validator.faq.destroy', 'FAQ-0020'))
+            ->assertRedirect(route('validator.daftarFAQ'))
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('tfaqs', ['id' => 'FAQ-0020']);
+        $this->assertDatabaseHas('tlogmahasiswa', ['keyword' => 'buka-faq', 'tFaqs_id' => null]);
+
+        // 2. Super Admin ubah nama Direktorat Akademik (Pusat) tanpa field is_active (switch disabled) -> sukses; eksplisit 0 tetap ditolak
+        $this->actingAs($this->superAdmin)
+            ->from(route('superadmin.kelolaUnit'))
+            ->post(route('superadmin.kelolaUnit.update', 1), ['nama' => 'Direktorat Akademik Pusat'])
+            ->assertRedirect(route('superadmin.kelolaUnit'))
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('tdirektorat', ['id' => 1, 'nama' => 'Direktorat Akademik Pusat', 'is_active' => 1]);
+
+        $this->actingAs($this->superAdmin)
+            ->from(route('superadmin.kelolaUnit'))
+            ->post(route('superadmin.kelolaUnit.update', 1), ['nama' => 'Direktorat Akademik', 'is_active' => '0'])
+            ->assertRedirect(route('superadmin.kelolaUnit'))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('tdirektorat', ['id' => 1, 'is_active' => 1]);
+
+        // 3. Data Entry scope=publik hanya memuat versi Terbit (bukan versi Ditolak unit lain)
+        Faq::create(['id' => 'FAQ-0021', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'FAQ Pusat Publik']);
+        FaqVersion::create(['id' => 'FAQ-0021-V1', 'tFaqs_id' => 'FAQ-0021', 'jawaban' => '<p>Live V1</p>', 'status' => 'Terbit', 'is_latest' => false]);
+        FaqVersion::create(['id' => 'FAQ-0021-V2', 'tFaqs_id' => 'FAQ-0021', 'jawaban' => '<p>Revisi Ditolak V2</p>', 'status' => 'Ditolak', 'is_latest' => true]);
+
+        $resp = $this->actingAs($this->dataEntryUnit)
+            ->get(route('dataentry.daftarFAQ', ['scope' => 'publik']))
+            ->assertOk();
+        $loadedPubFaq = $resp->viewData('faqs')->firstWhere('id', 'FAQ-0021');
+        $this->assertNotNull($loadedPubFaq);
+        $this->assertSame(['Terbit'], $loadedPubFaq->versions->pluck('status')->all());
+
+        // 4. Akun staf dinonaktifkan -> abort 403 dan langsung logout
+        $this->dataEntryUnit->update(['is_active' => false]);
+        $this->actingAs($this->dataEntryUnit->fresh())
+            ->get(route('dataentry.daftarFAQ'))
+            ->assertForbidden();
+        $this->assertGuest();
+    }
 }

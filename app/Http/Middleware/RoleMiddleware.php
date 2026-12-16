@@ -17,8 +17,11 @@ class RoleMiddleware
         // Ambil user yang sedang login
         $user = $request->user();
 
-        // Pastikan user sudah login dan akun-nya aktif
+        // Pastikan unit / user sudah login dan akunnya aktif
         if (!$user || !$user->is_active) {
+            if ($user) {
+                \Illuminate\Support\Facades\Auth::logout();
+            }
             abort(403, 'Akun Anda tidak aktif atau Anda belum login.');
         }
 

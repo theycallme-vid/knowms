@@ -1138,7 +1138,7 @@
     function submitSingleApprove(id) {
         const form = document.getElementById('formSingleApprove');
         if (!form) return;
-        form.action = `/validator/validasi-faq/${encodeURIComponent(id)}/approve`;
+        form.action = `{{ url('/validator/validasi-faq') }}/${encodeURIComponent(id)}/approve`;
         form.submit();
     }
 
@@ -1147,7 +1147,7 @@
         document.getElementById('singleRejectCode').textContent     = code;
         document.getElementById('singleRejectQuestion').textContent = question;
         document.getElementById('rejectCatatanInput').value         = '';
-        document.getElementById('formSingleReject').action          = `/validator/validasi-faq/${encodeURIComponent(id)}/reject`;
+        document.getElementById('formSingleReject').action          = `{{ url('/validator/validasi-faq') }}/${encodeURIComponent(id)}/reject`;
 
         const modal = new bootstrap.Modal(document.getElementById('modalSingleReject'));
         modal.show();

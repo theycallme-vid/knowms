@@ -464,7 +464,7 @@
                         </div>
                         <div class="d-flex justify-content-between align-items-center mt-1">
                             <div class="fs-11 text-muted" id="create_password_msg">
-                                <i class="bi bi-info-circle me-1"></i>Minimal 8 karakter.
+                                <i class="bi bi-info-circle me-1"></i>Minimal 8 karakter (kombinasi huruf dan angka).
                             </div>
                             <div class="fs-11 fw-semibold text-muted" id="create_password_counter">
                                 0/8 karakter
@@ -1176,7 +1176,8 @@
             if (opt.getAttribute('data-is-pusat') === '1') {
                 opt.disabled = isValidatorRole;
                 if (isValidatorRole && opt.selected) {
-                    dirEl.selectedIndex = 0;
+                    const firstAllowed = Array.from(dirEl.options).findIndex(o => !o.disabled && o.value !== '');
+                    dirEl.selectedIndex = firstAllowed >= 0 ? firstAllowed : 0;
                 }
             }
         });
@@ -1425,13 +1426,15 @@
 
     function validateCreatePassword() {
         if (!createPassInput) return true;
-        const len = createPassInput.value.length;
+        const val = createPassInput.value;
+        const len = val.length;
+        const hasLetterAndDigit = /[A-Za-z]/.test(val) && /\d/.test(val);
 
         if (len === 0) {
             createPassInput.classList.remove('is-invalid', 'is-valid');
             if (createPassMsg) {
                 createPassMsg.className = 'fs-11 text-muted';
-                createPassMsg.innerHTML = '<i class="bi bi-info-circle me-1"></i>Minimal 8 karakter.';
+                createPassMsg.innerHTML = '<i class="bi bi-info-circle me-1"></i>Minimal 8 karakter (kombinasi huruf dan angka).';
             }
             if (createPassCounter) {
                 createPassCounter.className = 'fs-11 fw-semibold text-muted';
@@ -1450,12 +1453,24 @@
                 createPassCounter.innerText = `${len}/8 karakter`;
             }
             return false;
+        } else if (!hasLetterAndDigit) {
+            createPassInput.classList.add('is-invalid');
+            createPassInput.classList.remove('is-valid');
+            if (createPassMsg) {
+                createPassMsg.className = 'fs-11 text-danger';
+                createPassMsg.innerHTML = '<i class="bi bi-x-circle me-1"></i>Kata sandi wajib kombinasi huruf dan angka.';
+            }
+            if (createPassCounter) {
+                createPassCounter.className = 'fs-11 fw-semibold text-danger';
+                createPassCounter.innerText = 'Perlu huruf & angka';
+            }
+            return false;
         } else {
             createPassInput.classList.remove('is-invalid');
             createPassInput.classList.add('is-valid');
             if (createPassMsg) {
                 createPassMsg.className = 'fs-11 text-success';
-                createPassMsg.innerHTML = '<i class="bi bi-check-circle me-1"></i>Kata sandi memenuhi syarat minimal 8 karakter.';
+                createPassMsg.innerHTML = '<i class="bi bi-check-circle me-1"></i>Kata sandi memenuhi syarat (minimal 8 karakter, huruf & angka).';
             }
             if (createPassCounter) {
                 createPassCounter.className = 'fs-11 fw-semibold text-success d-none';
@@ -1473,8 +1488,8 @@
             createPassInput.focus();
             if (typeof Swal !== 'undefined') {
                 Swal.fire({
-                    title: 'Kata Sandi Kurang Dari 8 Karakter',
-                    text: 'Silakan masukkan kata sandi awal minimal 8 karakter sebelum menyimpan pengguna.',
+                    title: 'Kata Sandi Belum Memenuhi Syarat',
+                    text: 'Gunakan minimal 8 karakter dengan kombinasi huruf dan angka sebelum menyimpan pengguna.',
                     icon: 'warning',
                     confirmButtonColor: '#85172C',
                     confirmButtonText: 'Mengerti'
@@ -1492,6 +1507,7 @@
         if (crRole) crRole.selectedIndex = 0;
         const crDir = document.getElementById('create_direktorat');
         if (crDir) crDir.selectedIndex = 0;
+        syncAdmikValidatorPusatGuard(crRole, crDir);
         document.getElementById('create_is_active').checked = true;
 
         if (createPassInput) {
@@ -1503,7 +1519,7 @@
         }
         if (createPassMsg) {
             createPassMsg.className = 'fs-11 text-muted';
-            createPassMsg.innerHTML = '<i class="bi bi-info-circle me-1"></i>Minimal 8 karakter.';
+            createPassMsg.innerHTML = '<i class="bi bi-info-circle me-1"></i>Minimal 8 karakter (kombinasi huruf dan angka).';
         }
         if (createPassCounter) {
             createPassCounter.className = 'fs-11 fw-semibold text-muted';

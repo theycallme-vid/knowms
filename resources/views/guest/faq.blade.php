@@ -109,7 +109,7 @@
     <div class="guest-container hero-inner">
         <div class="hero-center-stack">
             <div class="hero-eyebrow mb-2">
-                PUSAT PENGETAHUAN MAHASISWA
+                PUSAT PENGETAHUAN UMUM
             </div>
 
             <h1 class="display-serif hero-title mb-3">
@@ -166,7 +166,7 @@
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3.5">
             <div>
                 <h2 id="faqHeading" class="display-serif fs-2 mb-1">Mulai dari yang sering ditanyakan</h2>
-                <p class="text-muted fs-13 mb-0">Lima pertanyaan populer mahasiswa. Jawaban praktis, tanpa perlu mencari jauh.</p>
+                <p class="text-muted fs-13 mb-0">Daftar pertanyaan populer yang paling sering dicari. Jawaban praktis, tanpa perlu mencari jauh.</p>
             </div>
         </div>
 
@@ -883,8 +883,9 @@
     // =========================================================================
     // SISTEM IDLE TIMEOUT & POP-UP HITUNG MUNDUR (GUEST - DARI TSETTINGS)
     // =========================================================================
-    const IDLE_LIMIT_SECONDS     = {{ (int) ($idleTimeoutSeconds ?? 30) }};
-    const POPUP_COUNTDOWN_SEC    = {{ (int) ($idleCountdownSeconds ?? 10) }};
+    const IS_STAFF_LOGGED_IN     = {{ auth()->check() ? 'true' : 'false' }};
+    const IDLE_LIMIT_SECONDS     = Math.max(5, {{ (int) ($idleTimeoutSeconds ?? 30) }});
+    const POPUP_COUNTDOWN_SEC    = Math.max(3, {{ (int) ($idleCountdownSeconds ?? 10) }});
 
     let idleTimeoutTimer         = null;
     let popupCountdownInterval   = null;
@@ -1000,13 +1001,15 @@
         }
     }
 
-    // Daftarkan event listener aktivitas pengguna
-    ['mousemove', 'mousedown', 'click', 'keydown', 'scroll', 'touchstart'].forEach(evtName => {
-        window.addEventListener(evtName, resetIdleTimer, { passive: true });
-    });
+    if (!IS_STAFF_LOGGED_IN) {
+        // Daftarkan event listener aktivitas pengguna
+        ['mousemove', 'mousedown', 'click', 'keydown', 'scroll', 'touchstart'].forEach(evtName => {
+            window.addEventListener(evtName, resetIdleTimer, { passive: true });
+        });
 
-    // Mulai timer inaktivitas saat halaman dibuka
-    resetIdleTimer();
+        // Mulai timer inaktivitas saat halaman dibuka
+        resetIdleTimer();
+    }
 </script>
 
 @include('partials.faq-google-search', ['part' => 'script'])

@@ -672,7 +672,7 @@
                     <h2 class="guide-card-title">Mencari Jawaban dengan Cepat</h2>
                     <div class="guide-card-body">
                         <p class="mb-2">
-                            Ketik kata kunci atau pertanyaan di kolom pencarian, misalnya <em>&ldquo;cara mengisi KRS&rdquo;</em> atau <em>&ldquo;lupa password Goaya&rdquo;</em>, lalu pilih saran pertanyaan atau tekan <strong>Enter</strong> / klik <strong>Cari Jawaban</strong>.
+                            Ketik kata kunci atau pertanyaan di kolom pencarian, misalnya <em>&ldquo;cara mengisi KRS&rdquo;</em> atau <em>&ldquo;lupa password MyUbaya&rdquo;</em>, lalu pilih saran pertanyaan atau tekan <strong>Enter</strong> / klik <strong>Cari Jawaban</strong>.
                         </p>
                         <p class="mb-0">
                             Anda juga dapat menekan chip kata kunci populer untuk pencarian satu klik.
@@ -692,7 +692,7 @@
                     </div>
                     <div class="mock-chip-row">
                         <span class="mock-chip active">KRS</span>
-                        <span class="mock-chip">Password Goaya</span>
+                        <span class="mock-chip">Password MyUbaya</span>
                         <span class="mock-chip">Cuti Akademik</span>
                         <span class="mock-chip">Beasiswa</span>
                     </div>
@@ -814,7 +814,7 @@
                     <h2 class="guide-card-title">Hubungi Petugas &amp; Keamanan Sesi</h2>
                     <div class="guide-card-body">
                         <p class="mb-2">
-                            Jika jawaban belum ditemukan, klik <strong>Hubungi layanan akademik</strong> atau ikon <strong>telepon</strong> di pojok kanan bawah untuk melakukan panggilan suara langsung maupun mengakses QR Hotline WhatsApp.
+                            Jika jawaban belum ditemukan, klik <strong>Hubungi layanan akademik</strong> atau ikon <strong>telepon</strong> di pojok kanan bawah untuk mengakses informasi dan QR Hotline WhatsApp resmi layanan akademik.
                         </p>
                         <p class="mb-0">
                             Setelah selesai di perangkat umum/kiosk, klik tombol <strong>Keluar</strong> di pojok kanan atas.

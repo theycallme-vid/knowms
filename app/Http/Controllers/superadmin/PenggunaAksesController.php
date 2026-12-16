@@ -1634,7 +1634,9 @@ class PenggunaAksesController extends Controller
         ]);
 
         try {
-            $newActive = $request->has('is_active') ? (bool) $request->input('is_active') : false;
+            $newActive = $dir->is_pusat
+                ? ($request->has('is_active') ? (bool) $request->input('is_active') : true)
+                : ($request->has('is_active') ? (bool) $request->input('is_active') : false);
             if ($dir->is_pusat && !$newActive) {
                 return redirect()->back()
                     ->with('error', 'Proteksi Sistem: Direktorat Akademik (Pusat) tidak dapat dinonaktifkan.');
@@ -1796,11 +1798,11 @@ class PenggunaAksesController extends Controller
             } elseif ($isValidatorAdmik) {
                 $users = $userQuery->where('tRoles_id', '!=', 1)->get();
                 $roles = Role::whereIn('id', [2, 3])->orderBy('id')->get();
-                $direktorats = Direktorat::where('is_active', true)->orderByDesc('is_pusat')->orderBy('nama')->get();
+                $direktorats = Direktorat::orderByDesc('is_pusat')->orderBy('nama')->get();
             } else {
                 $users = $userQuery->get();
                 $roles = Role::orderBy('id')->get();
-                $direktorats = Direktorat::where('is_active', true)->orderByDesc('is_pusat')->orderBy('nama')->get();
+                $direktorats = Direktorat::orderByDesc('is_pusat')->orderBy('nama')->get();
             }
         } catch (Throwable $e) {
             Log::warning('Database belum terhubung atau tabel belum siap: ' . $e->getMessage());

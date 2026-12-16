@@ -1202,8 +1202,9 @@
     // =========================================================================
     // SISTEM IDLE TIMEOUT & POP-UP HITUNG MUNDUR (DINAMIS DARI TABEL TSETTINGS)
     // =========================================================================
-    const IDLE_LIMIT_SECONDS     = {{ (int) ($idleTimeoutSeconds ?? 30) }};
-    const POPUP_COUNTDOWN_SEC    = {{ (int) ($idleCountdownSeconds ?? 10) }};
+    const IS_STAFF_LOGGED_IN     = {{ auth()->check() ? 'true' : 'false' }};
+    const IDLE_LIMIT_SECONDS     = Math.max(5, {{ (int) ($idleTimeoutSeconds ?? 30) }});
+    const POPUP_COUNTDOWN_SEC    = Math.max(3, {{ (int) ($idleCountdownSeconds ?? 10) }});
 
     let idleTimeoutTimer         = null;
     let popupCountdownInterval   = null;
@@ -1321,13 +1322,15 @@
         }
     }
 
-    // Daftarkan event listener aktivitas pengguna (kursor, klik, ketik, scroll, sentuh layar)
-    ['mousemove', 'mousedown', 'click', 'keydown', 'scroll', 'touchstart'].forEach(evtName => {
-        window.addEventListener(evtName, resetIdleTimer, { passive: true });
-    });
+    if (!IS_STAFF_LOGGED_IN) {
+        // Daftarkan event listener aktivitas pengguna (kursor, klik, ketik, scroll, sentuh layar)
+        ['mousemove', 'mousedown', 'click', 'keydown', 'scroll', 'touchstart'].forEach(evtName => {
+            window.addEventListener(evtName, resetIdleTimer, { passive: true });
+        });
 
-    // Mulai penghitung inaktivitas 30 detik saat halaman FAQ dibuka
-    resetIdleTimer();
+        // Mulai penghitung inaktivitas 30 detik saat halaman FAQ dibuka
+        resetIdleTimer();
+    }
 </script>
 
 @include('partials.faq-google-search', ['part' => 'script'])

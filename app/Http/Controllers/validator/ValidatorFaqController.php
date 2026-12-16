@@ -2085,6 +2085,7 @@ class ValidatorFaqController extends Controller
 
             $deletedPertanyaan = (string) $faq->pertanyaan;
 
+            DB::table('tlogmahasiswa')->where('tFaqs_id', $faq->id)->update(['tFaqs_id' => null]);
             $faq->tags()->detach();
             $faq->versions()->delete();
             $faq->delete();
