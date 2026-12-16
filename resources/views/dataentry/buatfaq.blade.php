@@ -156,7 +156,6 @@
                             {{ ($latestVer && in_array($faqStatus, ['ditolak', 'rejected'], true)) ? $latestVer->getRejectionBadgeLabel($faq->unit_name) : 'Catatan Revisi dari Validator' }}
                         </div>
                         <div class="fs-13 text-dark">{{ $latestVer->catatan }}</div>
-                        <div class="fs-11 text-danger mt-1">Perbaikan akan disimpan tetap pada <strong>Versi {{ $displayVerNum }} ({{ $displayVersionId }})</strong> tanpa menambah nomor versi baru.</div>
                     </div>
                 </div>
             @endif
