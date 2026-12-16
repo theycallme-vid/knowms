@@ -288,12 +288,12 @@ class FaqController extends Controller
 
             $faqs = $query->paginate(6)->withQueryString();
             $interactionSummary = \App\Models\LogMahasiswa::getFaqInteractionSummary($faqs->getCollection()->pluck('id')->all());
-            $faqs->getCollection()->transform(function ($f) use ($interactionSummary, $scope) {
+            $faqs->getCollection()->transform(function ($f) use ($interactionSummary) {
                 $latestVer = $f->latest_version;
-                if ($scope === 'unit' && $latestVer && !empty($latestVer->pertanyaan_draf)) {
+                if ($latestVer && !empty($latestVer->pertanyaan_draf)) {
                     $f->pertanyaan = $latestVer->pertanyaan_draf;
                 }
-                if ($scope === 'unit' && $latestVer && is_array($latestVer->tags_draf) && !empty($latestVer->tags_draf)) {
+                if ($latestVer && is_array($latestVer->tags_draf) && !empty($latestVer->tags_draf)) {
                     $f->setRelation('tags', Tag::whereIn('id', $latestVer->tags_draf)->orderBy('nama')->get());
                 }
                 $st = $interactionSummary[$f->id] ?? ['views' => 0, 'likes' => 0, 'dislikes' => 0];
