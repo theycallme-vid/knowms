@@ -146,7 +146,7 @@ trait HandlesFaqCatalogAndImport
         $tags = FileImportParser::resolveMatchingSystemTags($rawTagList);
 
         $similarityService = new FaqSimilarityService();
-        $analysis = $similarityService->analyzeQuestion($pertanyaan, null, 50.0, $jawaban);
+        $analysis = $similarityService->analyzeQuestion($pertanyaan, null, 30.0, $jawaban);
         $hasExactDraftMatch = (bool) ($analysis['has_exact_draft_match'] ?? false);
 
         $isReady = ($pertanyaan !== '' && trim(strip_tags($jawaban)) !== '' && !empty($tags) && !$hasExactDraftMatch);
@@ -177,12 +177,36 @@ trait HandlesFaqCatalogAndImport
         }
         unset($item);
 
+        // Hitung ulang flag duplikat antar-baris di dalam file pratinjau yang sama
+        $seenNormalizedInFile = [];
+        foreach ($items as &$item) {
+            $normQ = $similarityService->normalizeRaw((string) ($item['pertanyaan'] ?? ''));
+            if ($normQ !== '' && isset($seenNormalizedInFile[$normQ])) {
+                $item['in_file_duplicate'] = $seenNormalizedInFile[$normQ];
+            } else {
+                $item['in_file_duplicate'] = null;
+                if ($normQ !== '') {
+                    $seenNormalizedInFile[$normQ] = $item['id'] ?? ($item['row_key'] ?? '');
+                }
+            }
+            $itemKey = $item['row_key'] ?? $item['version_id'] ?? $item['id'];
+            if ($updatedItem !== null && ($itemKey === $rowId || ($item['id'] ?? null) === $rowId)) {
+                $updatedItem = $item;
+            }
+        }
+        unset($item);
+
         session(['uploaded_faqs' => $items]);
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'status' => 'success',
                 'item'   => $updatedItem,
+                'items'  => array_map(fn ($it) => [
+                    'row_key'           => $it['row_key'] ?? $it['version_id'] ?? $it['id'],
+                    'id'                => $it['id'] ?? null,
+                    'in_file_duplicate' => $it['in_file_duplicate'] ?? null,
+                ], $items),
             ]);
         }
 
@@ -354,9 +378,13 @@ trait HandlesFaqCatalogAndImport
     {
         Tag::ensureUnitOwnershipColumn();
 
-        $selectedKeywords = $request->input('keywords', []);
+        $selectedKeywords = array_values(array_filter(
+            (array) $request->input('keywords', []),
+            fn ($kw) => trim((string) $kw) !== ''
+        ));
         if (empty($selectedKeywords)) {
-            $selectedKeywords = session('uploaded_keywords', []);
+            return redirect()->route($this->catalogRoutePrefix($request) . 'katakunci')
+                ->with('error', 'Pilih minimal 1 kata kunci terlebih dahulu sebelum menyimpan.');
         }
 
         $ownDirId = Auth::user()?->getEffectiveDirektoratId() ?? Direktorat::pusatId();
@@ -579,14 +607,18 @@ trait HandlesFaqCatalogAndImport
     {
         DaftarPustaka::ensurePublicPrivateEnum();
 
-        $selectedIndexes = $request->input('selected_indexes', []);
+        $selectedIndexes = array_map('strval', (array) $request->input('selected_indexes', []));
         $sources = session('uploaded_sources', []);
+        if (empty($selectedIndexes)) {
+            return redirect()->route($this->catalogRoutePrefix($request) . 'sumberpustaka')
+                ->with('error', 'Pilih minimal 1 tautan sumber pustaka terlebih dahulu sebelum menyimpan.');
+        }
         $caller = Auth::user();
         $ownDirId = $caller?->getEffectiveDirektoratId() ?? Direktorat::pusatId();
 
         $saved = 0;
         foreach ($sources as $idx => $src) {
-            if (empty($selectedIndexes) || in_array((string) $idx, $selectedIndexes, true)) {
+            if (in_array((string) $idx, $selectedIndexes, true)) {
                 $judulName = mb_substr(trim((string) ($src['judul'] ?? '')), 0, 100);
                 $rawLink   = trim((string) ($src['link'] ?? ''));
                 $linkName  = mb_substr((string) (DaftarPustaka::normalizeLink($rawLink) ?? $rawLink), 0, 500);

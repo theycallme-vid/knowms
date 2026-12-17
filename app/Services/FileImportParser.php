@@ -186,7 +186,7 @@ class FileImportParser
         fwrite($handle, $content);
         rewind($handle);
 
-        while (($data = fgetcsv($handle, 0, $delimiter)) !== false) {
+        while (($data = fgetcsv($handle, 0, $delimiter, '"', '\\')) !== false) {
             $cleaned = array_map(fn($val) => trim((string) $val), $data);
             if (count(array_filter($cleaned, fn($v) => $v !== '')) > 0) {
                 $rows[] = $cleaned;
@@ -418,8 +418,7 @@ class FileImportParser
                     str_contains($headerCheck, 'answer') ||
                     str_contains($headerCheck, 'kode') ||
                     str_contains($headerCheck, 'kolom a') ||
-                    $col0 === 'no' ||
-                    $col0 === 'no.'
+                    in_array(strtolower($col0), ['no', 'no.'], true)
                 ) {
                     continue;
                 }
@@ -496,7 +495,7 @@ class FileImportParser
             }
 
             // Status 'ready' (Siap diajukan) jika Pertanyaan, Jawaban, dan Kata Kunci terisi (Sumber Pustaka bersifat opsional)
-            $isReady = ($pertanyaan !== '' && $cleanJawaban !== '' && !empty($tags));
+            $isReady = ($pertanyaan !== '' && trim(strip_tags($cleanJawaban)) !== '' && !empty($tags));
             $hasExactMatch = (bool) ($analysis['has_exact_match'] ?? false);
             $hasExactDraftMatch = (bool) ($analysis['has_exact_draft_match'] ?? false);
 
@@ -845,7 +844,7 @@ class FileImportParser
 
             if ($rowIndex === 0) {
                 $header = strtolower($col0 . ' ' . $col1);
-                if (str_contains($header, 'kata kunci') || str_contains($header, 'tag') || str_contains($header, 'nama') || $col0 === 'no') {
+                if (str_contains($header, 'kata kunci') || str_contains($header, 'tag') || str_contains($header, 'nama') || in_array(strtolower($col0), ['no', 'no.'], true)) {
                     continue;
                 }
             }
@@ -868,10 +867,9 @@ class FileImportParser
 
     /**
      * Mengonversi baris mentah hasil pembacaan file Excel/CSV/PDF menjadi daftar Sumber Pustaka Khusus Tautan/Link (tdaftarpustaka).
-     * Wajib membaca 3 kolom:
-     * - Kolom 1: Judul Link
-     * - Kolom 2: Link-nya (Maks. 60 karakter)
-     * - Kolom 3: Tipe (Private / Public)
+     * Membaca 2 kolom utama (otomatis bergeser 1 kolom bila diawali nomor urut):
+     * - Kolom 1: Judul Tautan (maks. 100 karakter)
+     * - Kolom 2: Tautan / Link (maks. 500 karakter)
      * Sekaligus memvalidasi apakah setiap baris sudah sesuai atau belum untuk dipantau pada tabel pratinjau.
      */
     public static function mapRowsToSumberPustaka(array $rows): array

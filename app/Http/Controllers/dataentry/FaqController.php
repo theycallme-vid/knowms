@@ -970,11 +970,12 @@ class FaqController extends Controller
         ])->findOrFail($id);
 
         $ownDirId  = Auth::user()?->getEffectiveDirektoratId() ?? 1;
+        $isPusatDe = Auth::user()?->isPusat() ?? true;
         $isOwnUnit = ((int) ($faq->tDirektorat_id ?: 1) === $ownDirId);
         $hasTerbit = $faq->versions->contains(fn ($v) => strtolower((string) $v->status) === 'terbit');
 
-        if (!$isOwnUnit && !$hasTerbit) {
-            abort(403, 'Akses ditolak: Anda hanya dapat melihat FAQ non-terbit milik unit Anda sendiri.');
+        if (!$isOwnUnit && !($isPusatDe && $hasTerbit)) {
+            abort(403, 'Akses ditolak: Anda hanya dapat melihat FAQ milik unit Anda sendiri.');
         }
 
         if ($request->expectsJson() || $request->ajax()) {

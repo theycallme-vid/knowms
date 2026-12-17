@@ -270,7 +270,7 @@
                                             @endif
 
                                             @if(!empty($item['in_file_duplicate']))
-                                                <div class="d-inline-flex align-items-center gap-2 px-2.5 py-1 rounded-2 bg-secondary-subtle text-secondary border fs-11 mt-0.5">
+                                                <div class="in-file-dup-badge d-inline-flex align-items-center gap-2 px-2.5 py-1 rounded-2 bg-secondary-subtle text-secondary border fs-11 mt-0.5">
                                                     <i class="bi bi-files"></i>
                                                     <span>Duplikat di dalam file yang sama dengan <strong>{{ $item['in_file_duplicate'] }}</strong></span>
                                                 </div>
@@ -935,7 +935,7 @@
             statusCell.innerHTML = `<span class="badge-incomplete">Belum lengkap</span>`;
         }
 
-        // Kirim juga ke session backend via AJAX
+        // Kirim juga ke session backend via AJAX dan perbarui hasil analisis kemiripan/tag dari server
         fetch(`{{ route('dataentry.pratinjau.updateItem') }}`, {
             method: 'POST',
             headers: {
@@ -950,10 +950,96 @@
                 tags: tagsArr.join(','),
                 pustaka_judul: pustakaJudul
             })
-        }).catch(() => {});
+        })
+            .then(r => r.ok ? r.json() : null)
+            .then(data => {
+                if (!data || data.status !== 'success' || !data.item) return;
+                applyUpdatedPreviewItem(row, data.item);
+                if (Array.isArray(data.items)) {
+                    data.items.forEach(meta => {
+                        const key = meta.row_key || meta.id;
+                        const targetRow = document.getElementById('row-' + key);
+                        if (targetRow && targetRow !== row) {
+                            syncInFileDuplicateBadge(targetRow, meta.in_file_duplicate || null);
+                        }
+                    });
+                }
+                filterFaqs();
+            })
+            .catch(() => {});
 
         bootstrap.Modal.getInstance(document.getElementById('editModal'))?.hide();
         filterFaqs();
+    }
+
+    function syncInFileDuplicateBadge(targetRow, dupOf) {
+        const simBox = targetRow.querySelector('.faq-similarity-box');
+        if (!simBox) return;
+        simBox.querySelectorAll('.in-file-dup-badge').forEach(el => el.remove());
+        if (dupOf) {
+            const div = document.createElement('div');
+            div.className = 'in-file-dup-badge d-inline-flex align-items-center gap-2 px-2.5 py-1 rounded-2 bg-secondary-subtle text-secondary border fs-11 mt-0.5';
+            div.innerHTML = `<i class="bi bi-files"></i><span>Duplikat di dalam file yang sama dengan <strong>${escHtml(dupOf)}</strong></span>`;
+            simBox.appendChild(div);
+        }
+    }
+
+    function applyUpdatedPreviewItem(row, item) {
+        const resolvedTags = Array.isArray(item.tags) ? item.tags : [];
+        const status = item.status || 'incomplete';
+        const hasExact = Boolean(item.has_exact_match && item.exact_match);
+        const candidates = Array.isArray(item.similar_candidates) ? item.similar_candidates : [];
+
+        row.setAttribute('data-status', status);
+        row.setAttribute('data-tags', resolvedTags.join(', '));
+        row.setAttribute('data-similar-faqs', JSON.stringify(candidates));
+        row.setAttribute('data-exact-match', JSON.stringify(item.exact_match || null));
+
+        const tagsContainer = row.querySelector('.faq-tags-container');
+        if (tagsContainer) {
+            tagsContainer.innerHTML = resolvedTags.length > 0
+                ? resolvedTags.map(t => `<span class="keyword-pill-blue">${escHtml(t)}</span>`).join('')
+                : `<div class="fw-bold text-danger fs-12">Belum diisi</div>`;
+        }
+
+        const simBox = row.querySelector('.faq-similarity-box');
+        if (simBox) {
+            let html = '';
+            if (hasExact) {
+                html += `<div class="d-inline-flex align-items-center gap-2 px-2.5 py-1 rounded-2 bg-danger-subtle text-danger border border-danger-subtle fs-11 fw-semibold"><i class="bi bi-exclamation-octagon-fill"></i><span>Mirip 100% dengan <strong>${escHtml(item.exact_match.id || '')}</strong></span></div>`;
+            } else if (candidates.length > 0) {
+                const top = candidates[0];
+                html += `<div class="d-inline-flex align-items-center gap-2 px-2.5 py-1 rounded-2 bg-warning-subtle text-dark border border-warning-subtle fs-11"><i class="bi bi-info-circle-fill text-warning"></i><span>Mirip <strong>${escHtml(String(top.similarity ?? 0))}%</strong> dengan <strong>${escHtml(top.id || '')}</strong></span></div>`;
+            }
+            if (item.in_file_duplicate) {
+                html += `<div class="in-file-dup-badge d-inline-flex align-items-center gap-2 px-2.5 py-1 rounded-2 bg-secondary-subtle text-secondary border fs-11 mt-0.5"><i class="bi bi-files"></i><span>Duplikat di dalam file yang sama dengan <strong>${escHtml(item.in_file_duplicate)}</strong></span></div>`;
+            }
+            simBox.innerHTML = html;
+        }
+
+        const statusCell = row.querySelector('.faq-status-cell');
+        if (statusCell) {
+            const exactStatusLabel = (item.exact_match && item.exact_match.status_label) ? String(item.exact_match.status_label) : '';
+            const isWaiting = status.toLowerCase() === 'submitted' || exactStatusLabel.toLowerCase().startsWith('menunggu validasi');
+            let stHtml = '';
+            if (hasExact) {
+                stHtml += `<span class="badge bg-danger text-white rounded-pill px-2.5 py-1 fs-11 d-inline-block mb-1">Duplikat 100% (${escHtml(exactStatusLabel || 'Terbit')})</span>`;
+            }
+            if (isWaiting) {
+                stHtml += `<span class="badge-status badge-status-validasi">Menunggu Validasi</span>`;
+            } else if (status === 'ready') {
+                stHtml += `<span class="badge-ready">Siap diajukan</span>`;
+            } else {
+                stHtml += `<span class="badge-incomplete">Belum lengkap</span>`;
+            }
+            statusCell.innerHTML = stHtml;
+        }
+
+        const cb = row.querySelector('.row-checkbox');
+        if (cb) {
+            cb.checked = Boolean(item.checked);
+            row.classList.toggle('preview-row-selected', cb.checked);
+        }
     }
 
     function deleteRow(rowId) {
