@@ -168,6 +168,8 @@ class PortalController extends Controller
             $tahunAngkatan = $parsed['tahun_angkatan'];
             $semester      = $parsed['semester'];
 
+            // Aturan parse sudah ditentukan di Function parseNrp(string $rawNrp)
+
 
             // Jika $kodeFakultas tidak ada diDaftar Fakultas maka NRP tidak terdaftar
             if (!array_key_exists($kodeFakultas, self::FAKULTAS_MAP)) {
@@ -368,13 +370,15 @@ class PortalController extends Controller
         DaftarPustaka::ensurePublicPrivateEnum();
         FaqVersion::ensureIndonesianStatusEnum();
         FaqVersion::processDueScheduledPublications();
-
+        
+        // Mengambil semua Versi dengan status "Terbit" berdasarkan ID dari URL
         $faq = Faq::with([
             'tags',
             'versions' => fn ($q) => $q->where('status', 'Terbit'),
             'versions.daftarPustaka' => fn ($q) => $q->summary(),
-        ])->findOrFail($id);
+        ])->findOrFail($id); // $id dari url
 
+        // jika tidak ada versi maka tampilkan error
         if ($faq->versions->isEmpty()) {
             abort(404);
         }
@@ -395,7 +399,10 @@ class PortalController extends Controller
             })
             ->values();
 
+        // tampung hasil tiap versi kedalam array $versions
         $versions = [];
+
+        // Merapikan dan memformat hasil dari $sortedVersions sebelum dikirimkan ke view
         foreach ($sortedVersions as $vIdx => $verItem) {
             $vPustaka = $verItem->daftarPustaka;
             $vIsFile = $vPustaka ? !empty($vPustaka->upload) : false;
@@ -419,6 +426,7 @@ class PortalController extends Controller
             ];
         }
 
+        // hasil dari foreach dikirimkan kembali ke view riwayat jawaban
         return view('mahasiswa.riwayat-jawaban', [
             'faq'                  => $faq,
             'versions'             => $versions,

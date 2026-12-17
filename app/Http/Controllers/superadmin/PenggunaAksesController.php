@@ -1532,6 +1532,7 @@ class PenggunaAksesController extends Controller
      * KELOLA UNIT / DIREKTORAT (tdirektorat) — Super Admin & Validator Admik
      * ========================================================================= */
 
+    // Mengecek apakah yang ingin mengedit Unit adalah Superadmin/Validator Admik?, kalau tidak akses ditolak
     private function assertCanManageUnits(): User
     {
         $caller = Auth::user();
@@ -1582,6 +1583,7 @@ class PenggunaAksesController extends Controller
 
     public function unitStore(Request $request)
     {
+        // Memastikan user memiliki izin untuk kelolaunit/tidak, jika tidak makaakses ditolak
         $this->assertCanManageUnits();
 
         $validated = $request->validate([
@@ -1594,12 +1596,14 @@ class PenggunaAksesController extends Controller
         ]);
 
         try {
+            
             $dir = Direktorat::create([
                 'nama'      => trim($validated['nama']),
                 'is_pusat'  => false,
                 'is_active' => $request->has('is_active') ? (bool) $request->input('is_active') : false,
             ]);
 
+            //mencatat aktivitas penambahan unit ke acitvitylog
             ActivityLog::record(
                 'unit',
                 'buat',

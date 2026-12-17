@@ -141,7 +141,8 @@
                 <div>
                 </div>
                 <div>
-                    <button type="button" class="btn btn-maroon rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2 shadow-sm fs-13" data-bs-toggle="modal" data-bs-target="#modalTambahUnit">
+                    <button type="button" class="btn btn-maroon rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2 shadow-sm fs-13" data-bs-toggle="modal" 
+                    data-bs-target="#modalTambahUnit"> 
                         <i class="bi bi-building-add"></i>
                         <span>Tambah Unit Baru</span>
                     </button>
@@ -275,6 +276,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form action="{{ $unitStoreUrl }}" method="POST">
+                <!-- $unitStoreUrl di PenggunaAksesController akan mengirimkan router  -->
                 @csrf
                 <div class="modal-body p-4">
                     <div class="mb-3">

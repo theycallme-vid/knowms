@@ -29,8 +29,11 @@
     | Daftar ini mencocokkan kode_fakultas dari session aktif (tabel tsession).
     | Contoh: NRP "161124002" -> kode "16" -> "Fakultas Teknik".
     */
+
+    // 1. mengambil data kode fakultas beserta identitas di FAKULTAS_MAP
     $daftarFakultas = $fakultasMap ?? \App\Http\Controllers\PortalController::FAKULTAS_MAP;
 
+    // 2. mengambil kode fakultas dari session kode_fakultas
     $activeKodeFakultas = $kodeFakultas ?? session('kode_fakultas');
     $activeNamaFakultas = $namaFakultas ?? (
         $activeKodeFakultas
@@ -39,8 +42,10 @@
     );
     $activeKodeAngkatan  = $kodeAngkatan ?? session('kode_angkatan');
     $activeTahunAngkatan = $tahunAngkatan ?? session('tahun_angkatan') ?? ($activeKodeAngkatan ? ('20' . $activeKodeAngkatan) : null);
+    
+    // 3. mengambil data dari var semester / session / langsung perhitungan methodnya
     $activeSemester      = $semester ?? session('semester') ?? \App\Http\Controllers\PortalController::estimateSemester($activeTahunAngkatan);
-
+    
     $categories = $categories ?? \App\Http\Controllers\PortalController::buildExploreCategories(
         $publishedFaqs ?? collect(),
         $activeKodeFakultas,
@@ -49,6 +54,7 @@
         false
     );
 
+    // 4. Variabel Penampung FAQ
     $faqs = [];
 
     if (isset($publishedFaqs) && $publishedFaqs->isNotEmpty()) {
@@ -291,6 +297,7 @@
 
                             <!-- Baris Bawah: Pojok Kiri = Riwayat Versi Jawaban (Full Page), Kanan = Apakah jawaban ini membantu? + Tombol -->
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top border-light fs-11 text-muted">
+                                <!-- ID FAQ akan disimpan ke $realfaqId lalu dikirimkan ke route faq.riwayat -->
                                 <a href="{{ route('mahasiswa.faq.riwayat', $realFaqId) }}"
                                    class="btn-history-version text-decoration-none">
                                     <i class="bi bi-clock-history"></i>

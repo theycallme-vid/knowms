@@ -118,7 +118,7 @@
                     (handleQrDetected())
                 5. lalu hasil nrpValue dikirimkan ke route portal.session
                     portalNrpForm.submit()
-                6. 
+                
             -->
 
 

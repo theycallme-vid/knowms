@@ -20,23 +20,18 @@ use Throwable;
  *    Mencari FAQ berstatus 'Terbit' yang paling relevan dengan kata kunci mahasiswa,
  *    sekaligus mengekspor kamus bahasa ke JavaScript via clientLexicon().
  *
- * BAGAIMANA CARA KERJANYA? (Pipeline 5 Tahap)
- * 1. Normalisasi & Kamus Bahasa (Kelompok 1 & 2):
- *    Membersihkan HTML/tanda baca, mengubah kata gaul/tidak baku ('gimana' -> 'bagaimana'),
- *    mengekspansi singkatan kampus ('krs' -> 'kartu rencana studi'), dan mencari kata dasar
- *    secara konservatif agar istilah akademik tidak rusak.
- * 2. Pengambilan Kandidat FAQ (Kelompok 3):
- *    Mengambil daftar FAQ pembanding dari database (semua status untuk cek duplikat internal,
- *    atau khusus status 'Terbit' untuk pencarian publik) dengan dukungan cache memori.
- * 3. Perankingan BM25 + Trigram Typo + RRF (Kelompok 5):
- *    Menghitung skor relevansi kata menggunakan Okapi BM25, ditambah toleransi salah ketik
- *    (typo) memakai Trigram Dice, lalu menggabungkan peringkatnya dengan Reciprocal Rank Fusion (RRF).
- * 4. Proteksi Makna (Kelompok 6):
- *    Memberi penalti jika ada perbedaan makna krusial seperti negasi ('tidak' vs tanpa 'tidak'),
- *    angka/batas (mis. IPK 2.75 vs 3.00), atau konflik fakultas berbeda (FT vs FK).
- * 5. Pintu Masuk Utama (Kelompok 4):
- *    - analyzeQuestion()     : dipakai cek duplikat saat buat/edit/validasi/import FAQ.
- *    - searchPublishedFaqs() : dipakai pencarian FAQ publik mahasiswa/guest.
+ * URUTAN MEMBACA FILE INI (MENGIKUTI ALUR PENGECEKAN DARI ATAS KE BAWAH):
+ * - KONFIGURASI & KAMUS BAHASA (Lexicon, parameter BM25/RRF, export ke JS)
+ * - METODE 1 : Normalisasi Teks Aman (normalizeRaw)
+ * - METODE 2 : Kamus Bahasa Gaul, Singkatan Kampus, Sinonim, & Stopwords (tokenizeText)
+ * - METODE 3 : Stemming Konservatif (stemConservative)
+ * - METODE 4 : Okapi BM25 Multi-Field & Indeks Korpus (buildOrGetPreparedCorpus, computeOkapiBm25)
+ * - METODE 5 : Character & Word-Level Typo Trigram / Dice (computeTrigramDice, computeWordTypoSimilarity)
+ * - METODE 6 : Reciprocal Rank Fusion — RRF (di dalam rankCandidates)
+ * - METODE 7 : Direct Substring Match (di dalam rankCandidates)
+ * - METODE 8 : Proteksi Makna & Ambang Batas (evaluateProtectedConstraints)
+ * - PINTU MASUK UTAMA & DATABASE (analyzeQuestion, searchPublishedFaqs, getCandidateFaqs)
+ * - BASELINE METODE LAMA (rankLegacyBaseline — khusus pembanding benchmark)
  * =============================================================================
  */
 class FaqSimilarityService implements FaqRetrieverInterface
@@ -407,16 +402,24 @@ class FaqSimilarityService implements FaqRetrieverInterface
         ];
     }
 
-    // =========================================================================
-    // KELOMPOK 2: NORMALISASI TEKS, STEMMING KONSERVATIF, & TOKENISASI
-    // Membersihkan tanda baca, menjaga angka/kode, mencari kata dasar aman,
-    // dan memecah kalimat menjadi token BM25 (TF utuh) + fitur terproteksi.
+    // =================================================================================================
+    // TAHAP 1 — METODE 1: NORMALISASI TEKS AMAN
+    // Langkah paling pertama: membersihkan HTML/tanda baca dan mengecilkan huruf
+    // sambil menjaga angka desimal (2.75), tenggat (H-3), dan jenjang (S1).
     // =========================================================================
 
     /**
-     * 1. Normalisasi teks mentah secara aman:
-     *    - pertahankan angka desimal (2.75 / 2,75 -> 2.75), kode tenggat (h-3, h-1), dan kata majemuk non-skripsi
-     *    - hapus HTML & tanda baca lainnya
+     * =========================================================================
+     * METODE 1: NORMALISASI TEKS AMAN (Safe Text Normalization)
+     * =========================================================================
+     * Cara kerja:
+     * 1. Menghapus tag HTML (strip_tags) dan mengubah seluruh huruf menjadi huruf kecil.
+     * 2. Menyamakan angka desimal koma menjadi titik (mis. "2,75" -> "2.75").
+     * 3. Menjaga kode/istilah penting kampus agar tidak terpotong:
+     *    - "non-skripsi" -> "non_skripsi"
+     *    - "h-3"         -> "h_3"
+     *    - "s-1"         -> "s1"
+     * 4. Menghapus tanda baca (?, !, koma, dll.) dan merapikan spasi ganda.
      */
     public function normalizeRaw(string $text): string
     {
@@ -440,45 +443,27 @@ class FaqSimilarityService implements FaqRetrieverInterface
         return $clean;
     }
 
-    /**
-     * Stemmer konservatif Bahasa Indonesia:
-     * - mendahulukan kamus morfologi terverifikasi (SAFE_ROOT_MAP)
-     * - melindungi kata dasar/istilah akademik pada DO_NOT_STEM, angka, dan kode
-     * - hanya memotong imbuhan sederhana bila akar kata yang tersisa >= 5 huruf agar tidak merusak arti
-     */
-    public function stemConservative(string $word): string
-    {
-        if (isset(self::SAFE_ROOT_MAP[$word])) {
-            return self::SAFE_ROOT_MAP[$word];
-        }
-
-        if (
-            mb_strlen($word, 'UTF-8') <= 5 ||
-            in_array($word, self::DO_NOT_STEM, true) ||
-            in_array($word, self::ACADEMIC_CODE_TERMS, true) ||
-            str_contains($word, '_') ||
-            preg_match('/\d/', $word)
-        ) {
-            return $word;
-        }
-
-        $candidate = preg_replace('/(lah|kah|nya|ku|mu)$/u', '', $word) ?? $word;
-        if ($candidate !== $word && mb_strlen($candidate, 'UTF-8') >= 5) {
-            if (isset(self::SAFE_ROOT_MAP[$candidate])) {
-                return self::SAFE_ROOT_MAP[$candidate];
-            }
-            return $candidate;
-        }
-
-        return $word;
-    }
+    // =========================================================================
+    // TAHAP 2 — METODE 2: KAMUS GAUL, SINGKATAN KAMPUS, SINONIM, & STOPWORDS
+    // Memecah kalimat jadi kata, menerjemahkan kata gaul ("gmn" -> "bagaimana"),
+    // mengekspansi singkatan ("krs" -> "kartu rencana studi"), dan membuang kata hubung.
+    // =========================================================================
 
     /**
-     * Representasi token terpisah (Section C.4):
-     * - bm25_tokens: mempertahankan frekuensi kemunculan kata (TF utuh, BUKAN array_unique)
-     * - domain_tokens: ekspansi sinonim domain konservatif (diberi bobot rendah pada BM25)
-     * - unique_tokens: himpunan token unik untuk Sorensen-Dice
-     * - protected: fitur negasi, bigram negasi, modalitas, aspek waktu, batas kuantitas, angka, dan kode akademik
+     * =========================================================================
+     * METODE 2: KAMUS BAHASA GAUL, SINGKATAN KAMPUS, SINONIM RINGAN, & STOPWORDS
+     * =========================================================================
+     * Cara kerja:
+     * 1. Menormalisasi kalimat via normalizeRaw() (Metode 1), lalu memecah per kata.
+     * 2. Menerjemahkan kata gaul/tidak baku ke bentuk baku lewat INFORMAL_CANONICAL_MAP
+     *    (contoh: "gmn" -> "bagaimana", "matkul" -> "mata kuliah").
+     * 3. Memisahkan fitur terproteksi (negasi, modalitas, waktu, angka, kode akademik)
+     *    sebelum menghapus kata hubung netral (LOW_WEIGHT_STOPWORDS seperti "di", "yang").
+     * 4. Memasukkan kata asli + hasil stemming (Metode 3) ke `bm25_tokens` (TF utuh).
+     * 5. Mengekspansi singkatan resmi via VERIFIED_ABBREVIATION_MAP
+     *    (contoh: "krs" -> tetap simpan "krs" + tambah "kartu", "rencana", "studi").
+     * 6. Menambahkan sinonim domain via CONSERVATIVE_DOMAIN_SYNONYMS ke `domain_tokens`
+     *    (nanti hanya diberi bobot ringan 0.45x agar kata asli tetap dominan).
      *
      * @return array{
      *     normalized: string,
@@ -669,421 +654,397 @@ class FaqSimilarityService implements FaqRetrieverInterface
     }
 
     // =========================================================================
-    // KELOMPOK 3: PENGAMBILAN KANDIDAT FAQ (INTERNAL VS PUBLIK) & CACHE
-    // Memisahkan kandidat deteksi duplikat internal (semua status) dari
-    // kandidat pencarian publik Mahasiswa/Guest (HANYA versi berstatus Terbit).
+    // TAHAP 3 — METODE 3: STEMMING KONSERVATIF
+    // Dipanggil dari Metode 2 untuk mencari akar kata aman ("pengajuan" -> "aju")
+    // sambil melindungi istilah akademik penting pada daftar DO_NOT_STEM.
     // =========================================================================
 
-    public function formatStatusLabel(string $rawStatus): string
-    {
-        $st = strtolower(trim($rawStatus));
-        if (in_array($st, ['active', 'terbit', 'publish'], true)) {
-            return 'Terbit';
-        }
-        if (in_array($st, ['approved', 'accepted', 'disetujui', 'diterima'], true)) {
-            return 'Diterima';
-        }
-        if ($st === 'menunggu validasi unit') {
-            return 'Menunggu Validasi Unit';
-        }
-        if (in_array($st, ['submitted', 'pending', 'menunggu validasi', 'menunggu validasi admik'], true)) {
-            return 'Menunggu Validasi Admik';
-        }
-        if (in_array($st, ['rejected', 'ditolak'], true)) {
-            return 'Ditolak';
-        }
-        if (in_array($st, ['draft', 'draf'], true)) {
-            return 'Draf';
-        }
-
-        return ucfirst($rawStatus ?: 'Draf');
-    }
-
     /**
-     * Signature ringan berbasis timestamp & jumlah baris untuk invalidasi otomatis cache kandidat
-     * begitu ada FAQ/versi yang ditambah, diubah, diterbitkan, atau dicabut.
+     * =========================================================================
+     * METODE 3: STEMMING KONSERVATIF (Conservative Morphological Stemming)
+     * =========================================================================
+     * Cara kerja:
+     * 1. Mengecek apakah kata ada di kamus akar kata terverifikasi (SAFE_ROOT_MAP),
+     *    misalnya "mengajukan"/"pengajuan" -> "aju", "pembayaran" -> "bayar".
+     * 2. Melindungi kata dasar/istilah akademik di DO_NOT_STEM (mis. "skripsi",
+     *    "praktikum", "yudisium"), kode akademik, angka, atau kata pendek (<= 5 huruf)
+     *    agar tidak dipotong sembarangan.
+     * 3. Jika aman, memotong partikel akhir sederhana (-lah, -kah, -nya, -ku, -mu)
+     *    asalkan sisa kata minimal 5 huruf (mis. "caranya" -> "cara").
      */
-    private function getCorpusCacheSignature(string $scope): string
+    public function stemConservative(string $word): string
     {
-        try {
-            $faqAgg = DB::table('tfaqs')
-                ->selectRaw('COUNT(*) as cnt, MAX(updated_at) as max_u')
-                ->first();
-            $verAgg = DB::table('tfaqsversion')
-                ->selectRaw('COUNT(*) as cnt, MAX(updated_at) as max_u')
-                ->first();
-            $tagCnt = Schema::hasTable('tdetail_faqs') ? DB::table('tdetail_faqs')->count() : 0;
-
-            return implode(':', [
-                $scope,
-                (int) ($faqAgg->cnt ?? 0),
-                (string) ($faqAgg->max_u ?? '0'),
-                (int) ($verAgg->cnt ?? 0),
-                (string) ($verAgg->max_u ?? '0'),
-                $tagCnt,
-            ]);
-        } catch (Throwable $e) {
-            return $scope . ':nocache:' . microtime(true);
+        if (isset(self::SAFE_ROOT_MAP[$word])) {
+            return self::SAFE_ROOT_MAP[$word];
         }
-    }
 
-    /**
-     * USE CASE 1 (INTERNAL): Ambil kandidat FAQ lintas status untuk deteksi duplikat Data Entry, Validator, & Import.
-     * Menyertakan tag dan alternatif pertanyaan (bila tabel tersedia) tanpa N+1 query.
-     */
-    public function getCandidateFaqs(?string $excludeFaqId = null): Collection
-    {
-        $loadAll = function (): array {
-            $relations = [
-                'direktorat:id,nama',
-                'tags:id,nama',
-                'versions' => function ($q) {
-                    $q->select(['id', 'tFaqs_id', 'version_number', 'jawaban', 'status', 'is_latest', 'updated_at'])
-                      ->orderByDesc('version_number')
-                      ->orderByDesc('updated_at');
-                },
-            ];
+        if (
+            mb_strlen($word, 'UTF-8') <= 5 ||
+            in_array($word, self::DO_NOT_STEM, true) ||
+            in_array($word, self::ACADEMIC_CODE_TERMS, true) ||
+            str_contains($word, '_') ||
+            preg_match('/\d/', $word)
+        ) {
+            return $word;
+        }
 
-            $faqs = Faq::select(['id', 'tDirektorat_id', 'pertanyaan', 'updated_at'])
-                ->with($relations)
-                ->get();
-
-            $rows = [];
-            foreach ($faqs as $faq) {
-                $relevantVersion = $faq->versions->first();
-                $status = $relevantVersion ? (string) $relevantVersion->status : 'Draf';
-                $isTarget = in_array(strtolower($status), [
-                    'terbit', 'diterima', 'menunggu validasi', 'menunggu validasi unit', 'menunggu validasi admik',
-                    'draf', 'ditolak', 'active', 'approved', 'accepted', 'submitted', 'pending', 'draft', 'rejected',
-                ], true);
-
-                if (!$isTarget) {
-                    continue;
-                }
-
-                $tags = $faq->relationLoaded('tags')
-                    ? $faq->tags->pluck('nama')->map(fn ($t) => (string) $t)->values()->all()
-                    : [];
-
-                $rows[] = [
-                    'id'               => (string) $faq->id,
-                    'pertanyaan'       => (string) $faq->pertanyaan,
-                    'jawaban'          => (string) ($relevantVersion?->jawaban ?? ''),
-                    'unit_id'          => (int) ($faq->tDirektorat_id ?: 1),
-                    'unit_nama'        => $faq->direktorat?->nama ?: 'Direktorat Akademik',
-                    'status'           => $status,
-                    'status_label'     => $this->formatStatusLabel($status),
-                    'version_id'       => $relevantVersion?->id ?? ($faq->id . '-V1'),
-                    'tags'             => $tags,
-                    'is_target_status' => true,
-                    'all_versions'     => $faq->versions->map(fn ($v) => [
-                        'id'           => (string) $v->id,
-                        'status'       => (string) $v->status,
-                        'status_label' => $this->formatStatusLabel((string) $v->status),
-                        'jawaban'      => (string) $v->jawaban,
-                        'norm_jawaban' => $this->normalizeRaw((string) $v->jawaban),
-                    ])->values()->all(),
-                ];
+        $candidate = preg_replace('/(lah|kah|nya|ku|mu)$/u', '', $word) ?? $word;
+        if ($candidate !== $word && mb_strlen($candidate, 'UTF-8') >= 5) {
+            if (isset(self::SAFE_ROOT_MAP[$candidate])) {
+                return self::SAFE_ROOT_MAP[$candidate];
             }
-
-            return $rows;
-        };
-
-        try {
-            $sig = 'kms_sim_internal_v2:' . md5($this->getCorpusCacheSignature('internal'));
-            $allRows = Cache::remember($sig, 120, $loadAll);
-        } catch (Throwable $e) {
-            $allRows = $loadAll();
+            return $candidate;
         }
 
-        $collection = collect($allRows);
-        if ($excludeFaqId !== null && $excludeFaqId !== '') {
-            $collection = $collection->filter(fn (array $r) => $r['id'] !== $excludeFaqId)->values();
-        }
-
-        return $collection;
+        return $word;
     }
 
+    // =========================================================================
+    // TAHAP 4 — METODE 4: OKAPI BM25 MULTI-FIELD & INDEKS KORPUS
+    // Mengindeks semua FAQ dengan bobot Pertanyaan (2.5x), Tag (0.8x), dan Jawaban (0.35x),
+    // lalu menghitung skor relevansi kata utama menggunakan rumus Okapi BM25.
+    // =========================================================================
+
     /**
-     * USE CASE 2 (PUBLIK): Ambil HANYA FAQ & versi yang benar-benar telah dipublikasikan (status = 'Terbit')
-     * untuk pencarian Mahasiswa dan Guest. Draf, Menunggu Validasi, Diterima (belum Terbit), Ditolak,
-     * serta versi lama yang sudah digantikan versi Terbit baru tidak pernah ikut dimuat.
+     * Bangun atau ambil indeks ter-tokenisasi dari cache memori agar pencarian berulang berjalan sub-milidetik.
+     *
+     * @return array{
+     *     prepared: array<int, array<string, mixed>>,
+     *     docFreq: array<string, int>,
+     *     docCount: int,
+     *     avgDocLen: float,
+     *     vocabTrigrams: array<string, array<string, bool>>
+     * }
      */
-    public function getPublishedCandidateFaqs(?int $direktoratId = null): Collection
+    private function buildOrGetPreparedCorpus(Collection $candidates, bool $isPublicSearch): array
     {
-        $loadPublished = function (): array {
-            $relations = [
-                'direktorat:id,nama',
-                'tags:id,nama',
-                'versions' => function ($q) {
-                    $q->select(['id', 'tFaqs_id', 'tDaftarPustakas_id', 'version_number', 'jawaban', 'status', 'updated_at'])
-                      ->where('status', 'Terbit')
-                      ->orderByDesc('version_number')
-                      ->orderByDesc('updated_at');
-                },
-                'versions.daftarPustaka',
-            ];
+        $hashParts = [$isPublicSearch ? 'pub' : 'int', (string) $candidates->count()];
+        foreach ($candidates as $c) {
+            $hashParts[] = ($c['id'] ?? '') . ':' . ($c['version_id'] ?? '') . ':' . strlen((string) ($c['pertanyaan'] ?? ''));
+        }
+        $cacheKey = md5(implode('|', $hashParts));
 
-            $faqs = Faq::select(['id', 'tDirektorat_id', 'pertanyaan', 'updated_at'])
-                ->whereHas('versions', fn ($q) => $q->where('status', 'Terbit'))
-                ->with($relations)
-                ->get();
-
-            $rows = [];
-            foreach ($faqs as $faq) {
-                $publishedVersion = $faq->versions->first();
-                if (!$publishedVersion || strtolower((string) $publishedVersion->status) !== 'terbit') {
-                    continue;
-                }
-
-                $pustaka = $publishedVersion->daftarPustaka;
-                $tags = $faq->relationLoaded('tags')
-                    ? $faq->tags->pluck('nama')->map(fn ($t) => (string) $t)->values()->all()
-                    : [];
-
-                $rows[] = [
-                    'id'           => (string) $faq->id,
-                    'pertanyaan'   => (string) $faq->pertanyaan,
-                    'jawaban'      => (string) $publishedVersion->jawaban,
-                    'unit_id'      => (int) ($faq->tDirektorat_id ?: 1),
-                    'unit_nama'    => $faq->direktorat?->nama ?: 'Direktorat Akademik',
-                    'status'       => 'Terbit',
-                    'status_label' => 'Terbit',
-                    'version_id'   => (string) $publishedVersion->id,
-                    'version_num'  => (int) ($publishedVersion->version_number ?: 1),
-                    'tags'         => $tags,
-                    'source_label' => $pustaka ? ($pustaka->judul_tampil ?: $pustaka->link) : null,
-                    'source_url'   => ($pustaka && $pustaka->resolved_url !== '') ? $pustaka->resolved_url : null,
-                ];
-            }
-
-            return $rows;
-        };
-
-        try {
-            $sig = 'kms_sim_published_v2:' . md5($this->getCorpusCacheSignature('published'));
-            $rows = Cache::remember($sig, 120, $loadPublished);
-        } catch (Throwable $e) {
-            $rows = $loadPublished();
+        if (isset(self::$preparedCorpusCache[$cacheKey])) {
+            return self::$preparedCorpusCache[$cacheKey];
         }
 
-        $collection = collect($rows);
-        if ($direktoratId !== null && $direktoratId > 0) {
-            $collection = $collection->filter(fn (array $r) => (int) $r['unit_id'] === $direktoratId)->values();
-        }
+        $prepared = [];
+        $docFreq = [];
+        $vocabTrigrams = [];
+        $totalDocLen = 0.0;
 
-        return $collection;
-    }
-
-    /**
-     * Cek apakah ada FAQ dengan kondisi Draf yang memiliki Pertanyaan DAN Jawaban yang sama persis.
-     */
-    public function findExactDraftMatch(
-        string $inputQuestion,
-        string $inputAnswer,
-        ?string $excludeFaqId = null,
-        ?Collection $preloadedCandidates = null
-    ): ?array {
-        $normQ = $this->normalizeRaw($inputQuestion);
-        $normA = $this->normalizeRaw($inputAnswer);
-
-        if ($normQ === '' || $normA === '') {
-            return null;
-        }
-
-        $candidates = $preloadedCandidates ?? $this->getCandidateFaqs($excludeFaqId);
         foreach ($candidates as $cand) {
-            if (($excludeFaqId !== null && ($cand['id'] ?? '') === $excludeFaqId) || $this->normalizeRaw((string) $cand['pertanyaan']) !== $normQ) {
+            $qText = (string) ($cand['pertanyaan'] ?? '');
+            $altList = is_array($cand['alternatives'] ?? null) ? $cand['alternatives'] : [];
+            $tagList = is_array($cand['tags'] ?? null) ? $cand['tags'] : [];
+            $ansText = $isPublicSearch ? (string) ($cand['jawaban'] ?? '') : '';
+
+            $docQTok = $this->tokenizeText($qText, false);
+            $altTok = !empty($altList) ? $this->tokenizeText(implode(' ', $altList), false) : null;
+
+            $specificTags = array_values(array_filter(
+                $tagList,
+                fn ($t) => !in_array(mb_strtolower(trim((string) $t), 'UTF-8'), self::GENERIC_TAGS, true)
+            ));
+            $tagTok = !empty($specificTags) ? $this->tokenizeText(implode(' ', $specificTags), false) : null;
+            $ansTok = ($isPublicSearch && $ansText !== '') ? $this->tokenizeText($ansText, false) : null;
+
+            $weightedTf = [];
+            $weightedLen = 0.0;
+
+            foreach ($docQTok['bm25_tokens'] as $tk) {
+                $weightedTf[$tk] = ($weightedTf[$tk] ?? 0.0) + 2.5;
+                $weightedLen += 2.5;
+            }
+            if ($altTok !== null) {
+                foreach ($altTok['bm25_tokens'] as $tk) {
+                    $weightedTf[$tk] = ($weightedTf[$tk] ?? 0.0) + 2.0;
+                    $weightedLen += 2.0;
+                }
+            }
+            if ($tagTok !== null) {
+                foreach ($tagTok['bm25_tokens'] as $tk) {
+                    $weightedTf[$tk] = ($weightedTf[$tk] ?? 0.0) + 1.2;
+                    $weightedLen += 1.2;
+                }
+            }
+            if ($ansTok !== null) {
+                foreach ($ansTok['bm25_tokens'] as $tk) {
+                    $weightedTf[$tk] = ($weightedTf[$tk] ?? 0.0) + 0.35;
+                    $weightedLen += 0.35;
+                }
+            }
+
+            $totalDocLen += max(1.0, $weightedLen);
+            foreach (array_keys($weightedTf) as $uniqueTerm) {
+                $docFreq[$uniqueTerm] = ($docFreq[$uniqueTerm] ?? 0) + 1;
+                if (
+                    !isset($vocabTrigrams[$uniqueTerm]) &&
+                    mb_strlen($uniqueTerm, 'UTF-8') >= 4 &&
+                    !preg_match('/\d/', $uniqueTerm) &&
+                    !str_contains($uniqueTerm, '_')
+                ) {
+                    $vocabTrigrams[$uniqueTerm] = $this->buildTrigrams($uniqueTerm);
+                }
+            }
+
+            $dicePool = $docQTok['unique_tokens'];
+            if ($altTok !== null) {
+                $dicePool = array_values(array_unique(array_merge($dicePool, $altTok['unique_tokens'])));
+            }
+            if ($tagTok !== null) {
+                $dicePool = array_values(array_unique(array_merge($dicePool, $tagTok['unique_tokens'])));
+            }
+
+            $trigramTargetNorm = $docQTok['normalized'];
+            if ($altTok !== null && $altTok['normalized'] !== '') {
+                $trigramTargetNorm .= ' ' . $altTok['normalized'];
+            }
+
+            $prepared[] = [
+                'cand'        => $cand,
+                'docQTok'     => $docQTok,
+                'ansTok'      => $ansTok,
+                'weightedTf'  => $weightedTf,
+                'weightedLen' => max(1.0, $weightedLen),
+                'diceTokens'  => $dicePool,
+                'trigrams'    => $this->buildTrigrams($trigramTargetNorm),
+            ];
+        }
+
+        $docCount = count($prepared);
+        $avgDocLen = max(1.0, $totalDocLen / max(1, $docCount));
+
+        if (count(self::$preparedCorpusCache) >= 6) {
+            array_shift(self::$preparedCorpusCache);
+        }
+
+        return self::$preparedCorpusCache[$cacheKey] = [
+            'prepared'      => $prepared,
+            'docFreq'       => $docFreq,
+            'docCount'      => $docCount,
+            'avgDocLen'     => $avgDocLen,
+            'vocabTrigrams' => $vocabTrigrams,
+        ];
+    }
+
+    /**
+     * =========================================================================
+     * METODE 4: OKAPI BM25 MULTI-FIELD (Mesin Perankingan Kata Utama)
+     * =========================================================================
+     * Cara kerja (k1 = 1.2, b = 0.75):
+     * 1. Menghitung IDF (kelangkaan kata): kata khusus seperti "krs" atau "cuti"
+     *    diberi bobot jauh lebih besar daripada kata umum seperti "mahasiswa".
+     * 2. Menghitung TF berbobot multi-field: kecocokan di Pertanyaan (2.5x)
+     *    lebih besar daripada Tag (0.8x) dan Isi Jawaban (0.35x).
+     * 3. Menormalkan panjang dokumen (|D| / avgdl) agar FAQ panjang tidak menang
+     *    secara tidak adil dibandingkan FAQ singkat.
+     *
+     * Rumus:
+     *   IDF(t) = ln(1 + (N - df(t) + 0.5) / (df(t) + 0.5))
+     *   BM25(Q, D) = sum_{t in Q} qWeight(t) * IDF(t) * ((tf(t, D) * (k1 + 1)) / (tf(t, D) + k1 * (1 - b + b * (|D| / avgdl))))
+     *
+     * @param  array<string, float>  $queryTermWeights
+     * @param  array<string, float>  $docWeightedTf
+     * @param  array<string, int>    $docFreq
+     */
+    private function computeOkapiBm25(
+        array $queryTermWeights,
+        array $docWeightedTf,
+        float $docLen,
+        float $avgDocLen,
+        array $docFreq,
+        int $docCount
+    ): float {
+        if (empty($queryTermWeights) || empty($docWeightedTf)) {
+            return 0.0;
+        }
+
+        $score = 0.0;
+        $normFactor = $this->bm25K1 * (1.0 - $this->bm25B + ($this->bm25B * ($docLen / max(1.0, $avgDocLen))));
+
+        foreach ($queryTermWeights as $term => $qWeight) {
+            $tf = $docWeightedTf[$term] ?? 0.0;
+            if ($tf <= 0.0) {
                 continue;
             }
 
-            foreach (($cand['all_versions'] ?? []) as $ver) {
-                $verNormA = $ver['norm_jawaban'] ?? $this->normalizeRaw((string) ($ver['jawaban'] ?? ''));
-                if (in_array(strtolower((string) ($ver['status'] ?? '')), ['draf', 'draft'], true) && $verNormA === $normA) {
-                    return [
-                        'id'           => $cand['id'],
-                        'version_id'   => $ver['id'],
-                        'pertanyaan'   => $cand['pertanyaan'],
-                        'jawaban'      => $ver['jawaban'],
-                        'unit_nama'    => $cand['unit_nama'] ?? 'Direktorat Akademik',
-                        'status'       => 'Draf',
-                        'status_label' => 'Draf',
-                    ];
+            $df = $docFreq[$term] ?? 1;
+            $idf = log(1.0 + (($docCount - $df + 0.5) / ($df + 0.5)));
+            $tfComponent = ($tf * ($this->bm25K1 + 1.0)) / ($tf + $normFactor);
+            $score += $qWeight * $idf * $tfComponent;
+        }
+
+        return $score;
+    }
+
+    // =========================================================================
+    // TAHAP 5 — METODE 5: CHARACTER TRIGRAM & TYPO TRIGRAM (DICE COEFFICIENT)
+    // Memecah kalimat/kata menjadi potongan 3 huruf untuk menangkap salah ketik (typo)
+    // seperti "crnya" -> "caranya" atau kata tergabung "diubaya" -> "ubaya".
+    // =========================================================================
+
+    /**
+     * =========================================================================
+     * METODE 5: CHARACTER TRIGRAM & WORD-LEVEL TYPO TRIGRAM (Dice Coefficient)
+     * =========================================================================
+     * Cara kerja:
+     * 1. Memecah teks atau tiap kata (>= 4 huruf) menjadi potongan 3 karakter
+     *    berurutan (contoh: "crnya" -> "  c", " cr", "crn", "rny", "nya", ...).
+     * 2. Menghitung kemiripan potongan memakai rumus Sorensen-Dice:
+     *      Dice = (2 * jumlah_potongan_sama) / (total_potongan_A + total_potongan_B)
+     * 3. Berfungsi sebagai pengaman salah ketik (typo) 1-2 huruf atau kata yang
+     *    tertulis tergabung (mis. "diubaya" vs "ubaya", "crnya" vs "caranya").
+     */
+    public function computeTrigramDice(string $strA, string $strB): float
+    {
+        return $this->computeTrigramDiceFromSets(
+            $this->buildTrigrams($strA),
+            $this->buildTrigrams($strB)
+        );
+    }
+
+    /**
+     * @param  array<string, bool>  $triA
+     * @param  array<string, bool>  $triB
+     */
+    private function computeTrigramDiceFromSets(array $triA, array $triB): float
+    {
+        if (empty($triA) || empty($triB)) {
+            return 0.0;
+        }
+
+        $inter = 0;
+        foreach ($triA as $k => $_) {
+            if (isset($triB[$k])) {
+                $inter++;
+            }
+        }
+
+        return (2.0 * $inter) / (count($triA) + count($triB));
+    }
+
+    /**
+     * Trigram per-kata (>= 4 karakter, bukan angka) untuk menangkap typo 1-2 karakter pada kata kunci penting
+     * tanpa terlarut oleh panjang kalimat FAQ.
+     *
+     * @param  array<int, array<string, bool>>  $qWordTrigrams
+     * @param  array<int, array<string, bool>>  $docWordTrigrams
+     */
+    private function computeWordTypoSimilarity(array $qWordTrigrams, array $docWordTrigrams): float
+    {
+        if (empty($qWordTrigrams) || empty($docWordTrigrams)) {
+            return 0.0;
+        }
+
+        $sumBest = 0.0;
+        foreach ($qWordTrigrams as $qTri) {
+            $best = 0.0;
+            foreach ($docWordTrigrams as $dTri) {
+                $sim = $this->computeTrigramDiceFromSets($qTri, $dTri);
+                if ($sim > $best) {
+                    $best = $sim;
                 }
             }
+            $sumBest += $best;
         }
 
-        return null;
+        return $sumBest / count($qWordTrigrams);
     }
 
-    // =========================================================================
-    // KELOMPOK 4: PINTU MASUK UTAMA (DETEKSI DUPLIKAT & PENCARIAN PUBLIK)
-    // Titik panggil bagi Data Entry, Validator, Import (analyzeQuestion),
-    // serta Mahasiswa & Guest (searchPublishedFaqs / retrieve).
-    // =========================================================================
+    /**
+     * @return array<string, bool>
+     */
+    private function buildTrigrams(string $str): array
+    {
+        if ($str === '') {
+            return [];
+        }
+
+        $padded = '  ' . $str . '  ';
+        $len = mb_strlen($padded, 'UTF-8');
+        $trigrams = [];
+
+        for ($i = 0; $i <= $len - 3; $i++) {
+            $trigrams[mb_substr($padded, $i, 3, 'UTF-8')] = true;
+        }
+
+        return $trigrams;
+    }
 
     /**
-     * USE CASE 1 (INTERNAL): Deteksi Duplikat & Kemiripan untuk Data Entry, Validator, dan Import.
-     *
-     * Definisi level hasil:
-     * - exact: normalizedRaw(pertanyaan_input) === normalizedRaw(pertanyaan_kandidat) tanpa konflik negasi/angka/kode (skor = 100.0)
-     * - high (near-duplicate): skor terkalibrasi >= 70.0 tanpa konflik negasi/angka/kode
-     * - moderate (kandidat terkait): skor >= $candidateThreshold s.d. < 70.0
+     * @return array<int, array<string, bool>>
      */
-    public function analyzeQuestion(
-        string $inputQuestion,
-        ?string $excludeFaqId = null,
-        float $candidateThreshold = 30.0,
-        ?string $inputAnswer = null,
-        ?Collection $preloadedCandidates = null,
-        ?string $strategy = null
-    ): array {
-        $t0 = hrtime(true);
-        $normalizedInput = $this->normalizeRaw($inputQuestion);
-        $normalizedAnswer = $inputAnswer !== null ? $this->normalizeRaw($inputAnswer) : '';
-
-        if ($normalizedInput === '' || mb_strlen($normalizedInput, 'UTF-8') < 3) {
-            return [
-                'normalized_input'      => $normalizedInput,
-                'has_exact_match'       => false,
-                'exact_match'           => null,
-                'has_exact_draft_match' => false,
-                'exact_draft_match'     => null,
-                'candidates'            => [],
-                'max_similarity'        => 0.0,
-                'abstained'             => true,
-                'strategy'              => $strategy ?? $this->defaultStrategy,
-                'timings_ms'            => ['db_ms' => 0.0, 'compute_ms' => 0.0, 'total_ms' => 0.0],
-            ];
+    private function buildWordTrigrams(string $normalizedText): array
+    {
+        if ($normalizedText === '') {
+            return [];
         }
 
-        $tDbStart = hrtime(true);
-        if ($preloadedCandidates !== null) {
-            $candidatesDb = $excludeFaqId
-                ? $preloadedCandidates->filter(fn ($c) => ($c['id'] ?? '') !== $excludeFaqId)->values()
-                : $preloadedCandidates->values();
-        } else {
-            $candidatesDb = $this->getCandidateFaqs($excludeFaqId);
-        }
-        $dbMs = (hrtime(true) - $tDbStart) / 1e6;
-
-        $tCompStart = hrtime(true);
-        $exactDraftMatch = ($normalizedAnswer !== '')
-            ? $this->findExactDraftMatch($inputQuestion, (string) $inputAnswer, $excludeFaqId, $candidatesDb)
-            : null;
-
-        $activeStrategy = $strategy ?? $this->defaultStrategy;
-        $ranked = $this->rankCandidates(
-            $inputQuestion,
-            $candidatesDb,
-            false,
-            $activeStrategy,
-            $candidateThreshold,
-            5
-        );
-
-        $exactMatch = null;
-        foreach ($ranked['all_evaluated'] as $item) {
-            if ($item['is_exact']) {
-                $exactMatch = $item;
-                break;
+        $out = [];
+        foreach (explode(' ', $normalizedText) as $w) {
+            if (
+                mb_strlen($w, 'UTF-8') >= 4 &&
+                !preg_match('/\d/', $w) &&
+                !in_array($w, self::LOW_WEIGHT_STOPWORDS, true) &&
+                !in_array($w, self::QUESTION_WORDS, true)
+            ) {
+                $out[] = $this->buildTrigrams($w);
             }
         }
 
-        $computeMs = (hrtime(true) - $tCompStart) / 1e6;
-        $totalMs = (hrtime(true) - $t0) / 1e6;
-
-        return [
-            'normalized_input'      => $normalizedInput,
-            'has_exact_match'       => $exactMatch !== null,
-            'exact_match'           => $exactMatch,
-            'has_exact_draft_match' => $exactDraftMatch !== null,
-            'exact_draft_match'     => $exactDraftMatch,
-            'candidates'            => $ranked['results'],
-            'max_similarity'        => $ranked['max_similarity'],
-            'abstained'             => empty($ranked['results']),
-            'strategy'              => $activeStrategy,
-            'timings_ms'            => [
-                'db_ms'      => round($dbMs, 3),
-                'compute_ms' => round($computeMs, 3),
-                'total_ms'   => round($totalMs, 3),
-            ],
-        ];
+        return $out;
     }
 
     /**
-     * USE CASE 2 (PUBLIK): Pencarian FAQ Mahasiswa & Guest (hanya versi berstatus 'Terbit').
-     * Mendukung abstention (no_answer) ketika tidak ada kandidat yang memenuhi ambang relevansi & jangkar leksikal.
+     * Hitung Sorensen-Dice pada himpunan token unik.
      *
-     * @param  array<string, mixed>  $options
-     * @return array{
-     *     query: string,
-     *     normalized_query: string,
-     *     abstained: bool,
-     *     strategy: string,
-     *     results: array<int, array<string, mixed>>,
-     *     timings_ms: array{db_ms: float, compute_ms: float, total_ms: float}
-     * }
+     * @param  string[]  $tokensA
+     * @param  string[]  $tokensB
      */
-    public function searchPublishedFaqs(string $query, array $options = []): array
+    public function computeTokenDice(array $tokensA, array $tokensB): float
     {
-        return $this->retrieve($query, $options);
-    }
-
-    public function retrieve(string $query, array $options = []): array
-    {
-        $t0 = hrtime(true);
-        $normalizedQuery = $this->normalizeRaw($query);
-        $strategy = (string) ($options['strategy'] ?? $this->defaultStrategy);
-        $threshold = isset($options['threshold']) ? (float) $options['threshold'] : 32.0;
-        $limit = isset($options['limit']) ? max(1, (int) $options['limit']) : 10;
-        $direktoratId = isset($options['direktorat_id']) ? (int) $options['direktorat_id'] : null;
-
-        if ($normalizedQuery === '' || mb_strlen($normalizedQuery, 'UTF-8') < 2) {
-            return [
-                'query'            => $query,
-                'normalized_query' => $normalizedQuery,
-                'abstained'        => true,
-                'strategy'         => $strategy,
-                'results'          => [],
-                'timings_ms'       => ['db_ms' => 0.0, 'compute_ms' => 0.0, 'total_ms' => 0.0],
-            ];
+        if (empty($tokensA) || empty($tokensB)) {
+            return 0.0;
         }
 
-        $tDbStart = hrtime(true);
-        /** @var Collection|null $preloaded */
-        $preloaded = $options['preloaded_candidates'] ?? null;
-        $candidates = $preloaded !== null
-            ? $preloaded->filter(fn ($c) => strtolower((string) ($c['status'] ?? 'terbit')) === 'terbit')->values()
-            : $this->getPublishedCandidateFaqs($direktoratId);
-        $dbMs = (hrtime(true) - $tDbStart) / 1e6;
+        $uniqueA = array_values(array_unique($tokensA));
+        $uniqueB = array_values(array_unique($tokensB));
+        $intersection = count(array_intersect($uniqueA, $uniqueB));
 
-        $tCompStart = hrtime(true);
-        $ranked = $this->rankCandidates($query, $candidates, true, $strategy, $threshold, $limit);
-        $results = $ranked['results'];
-
-        $computeMs = (hrtime(true) - $tCompStart) / 1e6;
-        $totalMs = (hrtime(true) - $t0) / 1e6;
-
-        return [
-            'query'            => $query,
-            'normalized_query' => $normalizedQuery,
-            'abstained'        => empty($results),
-            'strategy'         => $strategy,
-            'results'          => $results,
-            'timings_ms'       => [
-                'db_ms'      => round($dbMs, 3),
-                'compute_ms' => round($computeMs, 3),
-                'total_ms'   => round($totalMs, 3),
-            ],
-        ];
+        return (2.0 * $intersection) / (count($uniqueA) + count($uniqueB));
     }
 
     // =========================================================================
-    // KELOMPOK 5: MESIN PERANKINGAN (OKAPI BM25, TRIGRAM TYPO, DICE, & RRF)
-    // Membangun indeks korpus di memori, menghitung skor Okapi BM25 multi-field,
-    // memulihkan typo via Character Trigram, dan menggabungkan ranking via RRF.
+    // TAHAP 6 — METODE 6 (RRF) & METODE 7 (DIRECT SUBSTRING MATCH)
+    // Pusat perankingan (rankCandidates): menggabungkan peringkat BM25 (80%) +
+    // Trigram (20%) via RRF, mengecek potongan frasa langsung, lalu menerapkan Metode 8.
     // =========================================================================
+
+    /**
+     * Hitung peringkat 1..N berdasarkan metrik tertentu (skor 0 diberi rank bawah N+1 agar tidak menyumbang RRF palsu).
+     *
+     * @param  array<int, array<string, float>>  $rawScores
+     * @return array<int, int>
+     */
+    private function computeDenseRanks(array $rawScores, string $key): array
+    {
+        $n = count($rawScores);
+        $indexed = [];
+        foreach ($rawScores as $idx => $vals) {
+            $indexed[$idx] = $vals[$key] ?? 0.0;
+        }
+
+        arsort($indexed, SORT_NUMERIC);
+        $ranks = [];
+        $pos = 1;
+        foreach ($indexed as $idx => $val) {
+            $ranks[$idx] = $val > 0.0001 ? $pos : ($n + 20);
+            $pos++;
+        }
+
+        return $ranks;
+    }
 
     /**
      * Mesin perankingan inti:
@@ -1252,7 +1213,15 @@ class FaqSimilarityService implements FaqRetrieverInterface
 
             $isNormalizedExact = ($qNorm !== '' && $qNorm === $docQNorm && !$constraints['has_conflict']);
 
-            // RRF menentukan urutan ranking lintas sinyal; skor [0..100] dikalibrasi terhadap idealBm25 tanpa floor aditif gratis
+            // =================================================================
+            // METODE 6: RECIPROCAL RANK FUSION — RRF (Penggabung Peringkat)
+            // =================================================================
+            // Cara kerja:
+            // Menggabungkan peringkat dari 2 "juri" berbeda (BM25 bobot 80% +
+            // Trigram bobot 20%) memakai rumus RRF (k = 20):
+            //   rrfRaw = (0.80 / (20 + rankBM25)) + (0.20 / (20 + rankTrigram))
+            // FAQ yang konsisten di posisi atas pada kedua juri mendapat skor
+            // ranking gabungan paling tinggi, lalu dikalibrasi ke skala 0..100%.
             if ($strategy === self::STRATEGY_BM25) {
                 $rrfNorm = (1.0 / ($this->rrfK + $bm25Ranks[$idx])) / $maxRrfPossible;
                 $calibrated01 = $sc['bm25_norm'];
@@ -1281,7 +1250,14 @@ class FaqSimilarityService implements FaqRetrieverInterface
                 }
             }
 
-            // Bonus substring frasa langsung pada pertanyaan (termasuk bentuk kanonis informal seperti "gimana" -> "bagaimana")
+            // =================================================================
+            // METODE 7: DIRECT SUBSTRING MATCH (Pencocokan Potongan Frasa)
+            // =================================================================
+            // Cara kerja:
+            // Mengecek apakah teks pertanyaan user (baik mentah maupun setelah
+            // normalisasi kata gaul) terkandung langsung di dalam teks pertanyaan FAQ.
+            // Jika cocok langsung & tidak ada konflik makna, skor minimal dijamin 58%
+            // sehingga pencarian frasa/potongan kata pendek tetap langsung ditemukan.
             $qCanonical = (string) ($qTok['canonical_text'] ?? $qNorm);
             $directSubstringInQ = (mb_strlen($qNorm, 'UTF-8') >= 3 && str_contains($docQNorm, $qNorm))
                 || (mb_strlen($qCanonical, 'UTF-8') >= 3 && str_contains($docQNorm, $qCanonical));
@@ -1362,178 +1338,25 @@ class FaqSimilarityService implements FaqRetrieverInterface
         ];
     }
 
-    /**
-     * Bangun atau ambil indeks ter-tokenisasi dari cache memori agar pencarian berulang berjalan sub-milidetik.
-     *
-     * @return array{
-     *     prepared: array<int, array<string, mixed>>,
-     *     docFreq: array<string, int>,
-     *     docCount: int,
-     *     avgDocLen: float,
-     *     vocabTrigrams: array<string, array<string, bool>>
-     * }
-     */
-    private function buildOrGetPreparedCorpus(Collection $candidates, bool $isPublicSearch): array
-    {
-        $hashParts = [$isPublicSearch ? 'pub' : 'int', (string) $candidates->count()];
-        foreach ($candidates as $c) {
-            $hashParts[] = ($c['id'] ?? '') . ':' . ($c['version_id'] ?? '') . ':' . strlen((string) ($c['pertanyaan'] ?? ''));
-        }
-        $cacheKey = md5(implode('|', $hashParts));
-
-        if (isset(self::$preparedCorpusCache[$cacheKey])) {
-            return self::$preparedCorpusCache[$cacheKey];
-        }
-
-        $prepared = [];
-        $docFreq = [];
-        $vocabTrigrams = [];
-        $totalDocLen = 0.0;
-
-        foreach ($candidates as $cand) {
-            $qText = (string) ($cand['pertanyaan'] ?? '');
-            $altList = is_array($cand['alternatives'] ?? null) ? $cand['alternatives'] : [];
-            $tagList = is_array($cand['tags'] ?? null) ? $cand['tags'] : [];
-            $ansText = $isPublicSearch ? (string) ($cand['jawaban'] ?? '') : '';
-
-            $docQTok = $this->tokenizeText($qText, false);
-            $altTok = !empty($altList) ? $this->tokenizeText(implode(' ', $altList), false) : null;
-
-            $specificTags = array_values(array_filter(
-                $tagList,
-                fn ($t) => !in_array(mb_strtolower(trim((string) $t), 'UTF-8'), self::GENERIC_TAGS, true)
-            ));
-            $tagTok = !empty($specificTags) ? $this->tokenizeText(implode(' ', $specificTags), false) : null;
-            $ansTok = ($isPublicSearch && $ansText !== '') ? $this->tokenizeText($ansText, false) : null;
-
-            $weightedTf = [];
-            $weightedLen = 0.0;
-
-            foreach ($docQTok['bm25_tokens'] as $tk) {
-                $weightedTf[$tk] = ($weightedTf[$tk] ?? 0.0) + 2.5;
-                $weightedLen += 2.5;
-            }
-            if ($altTok !== null) {
-                foreach ($altTok['bm25_tokens'] as $tk) {
-                    $weightedTf[$tk] = ($weightedTf[$tk] ?? 0.0) + 2.0;
-                    $weightedLen += 2.0;
-                }
-            }
-            if ($tagTok !== null) {
-                foreach ($tagTok['bm25_tokens'] as $tk) {
-                    $weightedTf[$tk] = ($weightedTf[$tk] ?? 0.0) + 1.2;
-                    $weightedLen += 1.2;
-                }
-            }
-            if ($ansTok !== null) {
-                foreach ($ansTok['bm25_tokens'] as $tk) {
-                    $weightedTf[$tk] = ($weightedTf[$tk] ?? 0.0) + 0.35;
-                    $weightedLen += 0.35;
-                }
-            }
-
-            $totalDocLen += max(1.0, $weightedLen);
-            foreach (array_keys($weightedTf) as $uniqueTerm) {
-                $docFreq[$uniqueTerm] = ($docFreq[$uniqueTerm] ?? 0) + 1;
-                if (
-                    !isset($vocabTrigrams[$uniqueTerm]) &&
-                    mb_strlen($uniqueTerm, 'UTF-8') >= 4 &&
-                    !preg_match('/\d/', $uniqueTerm) &&
-                    !str_contains($uniqueTerm, '_')
-                ) {
-                    $vocabTrigrams[$uniqueTerm] = $this->buildTrigrams($uniqueTerm);
-                }
-            }
-
-            $dicePool = $docQTok['unique_tokens'];
-            if ($altTok !== null) {
-                $dicePool = array_values(array_unique(array_merge($dicePool, $altTok['unique_tokens'])));
-            }
-            if ($tagTok !== null) {
-                $dicePool = array_values(array_unique(array_merge($dicePool, $tagTok['unique_tokens'])));
-            }
-
-            $trigramTargetNorm = $docQTok['normalized'];
-            if ($altTok !== null && $altTok['normalized'] !== '') {
-                $trigramTargetNorm .= ' ' . $altTok['normalized'];
-            }
-
-            $prepared[] = [
-                'cand'        => $cand,
-                'docQTok'     => $docQTok,
-                'ansTok'      => $ansTok,
-                'weightedTf'  => $weightedTf,
-                'weightedLen' => max(1.0, $weightedLen),
-                'diceTokens'  => $dicePool,
-                'trigrams'    => $this->buildTrigrams($trigramTargetNorm),
-            ];
-        }
-
-        $docCount = count($prepared);
-        $avgDocLen = max(1.0, $totalDocLen / max(1, $docCount));
-
-        if (count(self::$preparedCorpusCache) >= 6) {
-            array_shift(self::$preparedCorpusCache);
-        }
-
-        return self::$preparedCorpusCache[$cacheKey] = [
-            'prepared'      => $prepared,
-            'docFreq'       => $docFreq,
-            'docCount'      => $docCount,
-            'avgDocLen'     => $avgDocLen,
-            'vocabTrigrams' => $vocabTrigrams,
-        ];
-    }
-
-    /**
-     * Formula Okapi BM25 standar (Robertson / Lucene non-negative IDF):
-     *   IDF(t) = ln(1 + (N - df(t) + 0.5) / (df(t) + 0.5))
-     *   BM25(Q, D) = sum_{t in Q} qWeight(t) * IDF(t) * ((tf(t, D) * (k1 + 1)) / (tf(t, D) + k1 * (1 - b + b * (|D| / avgdl))))
-     *
-     * @param  array<string, float>  $queryTermWeights
-     * @param  array<string, float>  $docWeightedTf
-     * @param  array<string, int>    $docFreq
-     */
-    private function computeOkapiBm25(
-        array $queryTermWeights,
-        array $docWeightedTf,
-        float $docLen,
-        float $avgDocLen,
-        array $docFreq,
-        int $docCount
-    ): float {
-        if (empty($queryTermWeights) || empty($docWeightedTf)) {
-            return 0.0;
-        }
-
-        $score = 0.0;
-        $normFactor = $this->bm25K1 * (1.0 - $this->bm25B + ($this->bm25B * ($docLen / max(1.0, $avgDocLen))));
-
-        foreach ($queryTermWeights as $term => $qWeight) {
-            $tf = $docWeightedTf[$term] ?? 0.0;
-            if ($tf <= 0.0) {
-                continue;
-            }
-
-            $df = $docFreq[$term] ?? 1;
-            $idf = log(1.0 + (($docCount - $df + 0.5) / ($df + 0.5)));
-            $tfComponent = ($tf * ($this->bm25K1 + 1.0)) / ($tf + $normFactor);
-            $score += $qWeight * $idf * $tfComponent;
-        }
-
-        return $score;
-    }
-
     // =========================================================================
-    // KELOMPOK 6: PROTEKSI MAKNA (NEGASI, MODALITAS, ASPEK, ANGKA, & KODE)
-    // Memastikan kalimat positif tidak disamakan dengan negatif, serta angka
-    // SKS/IPK/semester/jenjang yang berbeda tidak tertukar.
+    // TAHAP 7 — METODE 8: PROTEKSI MAKNA & AMBANG BATAS (SEMANTIC CONSTRAINTS)
+    // Penyaring akhir agar kalimat yang bertolak belakang ("boleh" vs "dilarang",
+    // "sudah" vs "belum", angka/fakultas berbeda) mendapat penalti ketat.
     // =========================================================================
 
     /**
-     * Verifikasi konsistensi negasi, modalitas, aspek waktu, angka, dan kode fakultas/program.
-     * Mencegah "boleh" disamakan dengan "tidak boleh", "wajib" dengan "tidak wajib", "sudah" dengan "belum",
-     * maupun pencampuran angka SKS/semester/fakultas yang berbeda.
+     * =========================================================================
+     * METODE 8: PROTEKSI MAKNA & AMBANG BATAS (Semantic Constraints & Abstention)
+     * =========================================================================
+     * Cara kerja:
+     * Memeriksa apakah ada konflik makna krusial antara pertanyaan user dan FAQ:
+     * 1. Konflik Larangan vs Izin ("tidak boleh"/"dilarang" vs "boleh") -> skor x 0.45
+     * 2. Konflik Wajib vs Tidak Wajib ("wajib"/"harus" vs "tidak wajib") -> skor x 0.45
+     * 3. Konflik Status Waktu ("sudah"/"telah" vs "belum") -> skor x 0.48
+     * 4. Konflik Angka (mis. IPK 2.5 vs 3.0) -> skor x 0.55
+     * 5. Konflik Fakultas berbeda (mis. FT vs FK) -> penalti ketat
+     * Jika setelah penalti skor jatuh di bawah ambang batas (threshold), FAQ
+     * ditolak (Abstention) agar sistem tidak menampilkan jawaban yang keliru.
      *
      * @param  array<string, string[]>       $qProt
      * @param  array<string, string[]>       $docQProt
@@ -1634,156 +1457,415 @@ class FaqSimilarityService implements FaqRetrieverInterface
         ];
     }
 
+    // =========================================================================
+    // PINTU MASUK UTAMA & PENGAMBILAN KANDIDAT FAQ DARI DATABASE
+    // Method publik yang dipanggil oleh Controller & Import Parser:
+    // - analyzeQuestion()     -> cek duplikat FAQ (Data Entry, Validator, Import)
+    // - searchPublishedFaqs() -> pencarian FAQ publik (Mahasiswa & Guest)
+    // =========================================================================
+
     /**
-     * Hitung Sorensen-Dice pada himpunan token unik.
+     * USE CASE 1 (INTERNAL): Deteksi Duplikat & Kemiripan untuk Data Entry, Validator, dan Import.
      *
-     * @param  string[]  $tokensA
-     * @param  string[]  $tokensB
+     * Definisi level hasil:
+     * - exact: normalizedRaw(pertanyaan_input) === normalizedRaw(pertanyaan_kandidat) tanpa konflik negasi/angka/kode (skor = 100.0)
+     * - high (near-duplicate): skor terkalibrasi >= 70.0 tanpa konflik negasi/angka/kode
+     * - moderate (kandidat terkait): skor >= $candidateThreshold s.d. < 70.0
      */
-    public function computeTokenDice(array $tokensA, array $tokensB): float
-    {
-        if (empty($tokensA) || empty($tokensB)) {
-            return 0.0;
+    public function analyzeQuestion(
+        string $inputQuestion,
+        ?string $excludeFaqId = null,
+        float $candidateThreshold = 30.0,
+        ?string $inputAnswer = null,
+        ?Collection $preloadedCandidates = null,
+        ?string $strategy = null
+    ): array {
+        $t0 = hrtime(true);
+        $normalizedInput = $this->normalizeRaw($inputQuestion);
+        $normalizedAnswer = $inputAnswer !== null ? $this->normalizeRaw($inputAnswer) : '';
+
+        if ($normalizedInput === '' || mb_strlen($normalizedInput, 'UTF-8') < 3) {
+            return [
+                'normalized_input'      => $normalizedInput,
+                'has_exact_match'       => false,
+                'exact_match'           => null,
+                'has_exact_draft_match' => false,
+                'exact_draft_match'     => null,
+                'candidates'            => [],
+                'max_similarity'        => 0.0,
+                'abstained'             => true,
+                'strategy'              => $strategy ?? $this->defaultStrategy,
+                'timings_ms'            => ['db_ms' => 0.0, 'compute_ms' => 0.0, 'total_ms' => 0.0],
+            ];
         }
 
-        $uniqueA = array_values(array_unique($tokensA));
-        $uniqueB = array_values(array_unique($tokensB));
-        $intersection = count(array_intersect($uniqueA, $uniqueB));
+        $tDbStart = hrtime(true);
+        if ($preloadedCandidates !== null) {
+            $candidatesDb = $excludeFaqId
+                ? $preloadedCandidates->filter(fn ($c) => ($c['id'] ?? '') !== $excludeFaqId)->values()
+                : $preloadedCandidates->values();
+        } else {
+            $candidatesDb = $this->getCandidateFaqs($excludeFaqId);
+        }
+        $dbMs = (hrtime(true) - $tDbStart) / 1e6;
 
-        return (2.0 * $intersection) / (count($uniqueA) + count($uniqueB));
-    }
+        $tCompStart = hrtime(true);
+        $exactDraftMatch = ($normalizedAnswer !== '')
+            ? $this->findExactDraftMatch($inputQuestion, (string) $inputAnswer, $excludeFaqId, $candidatesDb)
+            : null;
 
-    /**
-     * Hitung Sorensen-Dice pada character trigram (UTF-8 safe).
-     */
-    public function computeTrigramDice(string $strA, string $strB): float
-    {
-        return $this->computeTrigramDiceFromSets(
-            $this->buildTrigrams($strA),
-            $this->buildTrigrams($strB)
+        $activeStrategy = $strategy ?? $this->defaultStrategy;
+        $ranked = $this->rankCandidates(
+            $inputQuestion,
+            $candidatesDb,
+            false,
+            $activeStrategy,
+            $candidateThreshold,
+            5
         );
-    }
 
-    /**
-     * @param  array<string, bool>  $triA
-     * @param  array<string, bool>  $triB
-     */
-    private function computeTrigramDiceFromSets(array $triA, array $triB): float
-    {
-        if (empty($triA) || empty($triB)) {
-            return 0.0;
-        }
-
-        $inter = 0;
-        foreach ($triA as $k => $_) {
-            if (isset($triB[$k])) {
-                $inter++;
+        $exactMatch = null;
+        foreach ($ranked['all_evaluated'] as $item) {
+            if ($item['is_exact']) {
+                $exactMatch = $item;
+                break;
             }
         }
 
-        return (2.0 * $inter) / (count($triA) + count($triB));
+        $computeMs = (hrtime(true) - $tCompStart) / 1e6;
+        $totalMs = (hrtime(true) - $t0) / 1e6;
+
+        return [
+            'normalized_input'      => $normalizedInput,
+            'has_exact_match'       => $exactMatch !== null,
+            'exact_match'           => $exactMatch,
+            'has_exact_draft_match' => $exactDraftMatch !== null,
+            'exact_draft_match'     => $exactDraftMatch,
+            'candidates'            => $ranked['results'],
+            'max_similarity'        => $ranked['max_similarity'],
+            'abstained'             => empty($ranked['results']),
+            'strategy'              => $activeStrategy,
+            'timings_ms'            => [
+                'db_ms'      => round($dbMs, 3),
+                'compute_ms' => round($computeMs, 3),
+                'total_ms'   => round($totalMs, 3),
+            ],
+        ];
     }
 
     /**
-     * Trigram per-kata (>= 4 karakter, bukan angka) untuk menangkap typo 1-2 karakter pada kata kunci penting
-     * tanpa terlarut oleh panjang kalimat FAQ.
+     * USE CASE 2 (PUBLIK): Pencarian FAQ Mahasiswa & Guest (hanya versi berstatus 'Terbit').
+     * Mendukung abstention (no_answer) ketika tidak ada kandidat yang memenuhi ambang relevansi & jangkar leksikal.
      *
-     * @param  array<int, array<string, bool>>  $qWordTrigrams
-     * @param  array<int, array<string, bool>>  $docWordTrigrams
+     * @param  array<string, mixed>  $options
+     * @return array{
+     *     query: string,
+     *     normalized_query: string,
+     *     abstained: bool,
+     *     strategy: string,
+     *     results: array<int, array<string, mixed>>,
+     *     timings_ms: array{db_ms: float, compute_ms: float, total_ms: float}
+     * }
      */
-    private function computeWordTypoSimilarity(array $qWordTrigrams, array $docWordTrigrams): float
+    public function searchPublishedFaqs(string $query, array $options = []): array
     {
-        if (empty($qWordTrigrams) || empty($docWordTrigrams)) {
-            return 0.0;
+        return $this->retrieve($query, $options);
+    }
+
+    public function retrieve(string $query, array $options = []): array
+    {
+        $t0 = hrtime(true);
+        $normalizedQuery = $this->normalizeRaw($query);
+        $strategy = (string) ($options['strategy'] ?? $this->defaultStrategy);
+        $threshold = isset($options['threshold']) ? (float) $options['threshold'] : 32.0;
+        $limit = isset($options['limit']) ? max(1, (int) $options['limit']) : 10;
+        $direktoratId = isset($options['direktorat_id']) ? (int) $options['direktorat_id'] : null;
+
+        if ($normalizedQuery === '' || mb_strlen($normalizedQuery, 'UTF-8') < 2) {
+            return [
+                'query'            => $query,
+                'normalized_query' => $normalizedQuery,
+                'abstained'        => true,
+                'strategy'         => $strategy,
+                'results'          => [],
+                'timings_ms'       => ['db_ms' => 0.0, 'compute_ms' => 0.0, 'total_ms' => 0.0],
+            ];
         }
 
-        $sumBest = 0.0;
-        foreach ($qWordTrigrams as $qTri) {
-            $best = 0.0;
-            foreach ($docWordTrigrams as $dTri) {
-                $sim = $this->computeTrigramDiceFromSets($qTri, $dTri);
-                if ($sim > $best) {
-                    $best = $sim;
+        $tDbStart = hrtime(true);
+        /** @var Collection|null $preloaded */
+        $preloaded = $options['preloaded_candidates'] ?? null;
+        $candidates = $preloaded !== null
+            ? $preloaded->filter(fn ($c) => strtolower((string) ($c['status'] ?? 'terbit')) === 'terbit')->values()
+            : $this->getPublishedCandidateFaqs($direktoratId);
+        $dbMs = (hrtime(true) - $tDbStart) / 1e6;
+
+        $tCompStart = hrtime(true);
+        $ranked = $this->rankCandidates($query, $candidates, true, $strategy, $threshold, $limit);
+        $results = $ranked['results'];
+
+        $computeMs = (hrtime(true) - $tCompStart) / 1e6;
+        $totalMs = (hrtime(true) - $t0) / 1e6;
+
+        return [
+            'query'            => $query,
+            'normalized_query' => $normalizedQuery,
+            'abstained'        => empty($results),
+            'strategy'         => $strategy,
+            'results'          => $results,
+            'timings_ms'       => [
+                'db_ms'      => round($dbMs, 3),
+                'compute_ms' => round($computeMs, 3),
+                'total_ms'   => round($totalMs, 3),
+            ],
+        ];
+    }
+
+    /**
+     * Cek apakah ada FAQ dengan kondisi Draf yang memiliki Pertanyaan DAN Jawaban yang sama persis.
+     */
+    public function findExactDraftMatch(
+        string $inputQuestion,
+        string $inputAnswer,
+        ?string $excludeFaqId = null,
+        ?Collection $preloadedCandidates = null
+    ): ?array {
+        $normQ = $this->normalizeRaw($inputQuestion);
+        $normA = $this->normalizeRaw($inputAnswer);
+
+        if ($normQ === '' || $normA === '') {
+            return null;
+        }
+
+        $candidates = $preloadedCandidates ?? $this->getCandidateFaqs($excludeFaqId);
+        foreach ($candidates as $cand) {
+            if (($excludeFaqId !== null && ($cand['id'] ?? '') === $excludeFaqId) || $this->normalizeRaw((string) $cand['pertanyaan']) !== $normQ) {
+                continue;
+            }
+
+            foreach (($cand['all_versions'] ?? []) as $ver) {
+                $verNormA = $ver['norm_jawaban'] ?? $this->normalizeRaw((string) ($ver['jawaban'] ?? ''));
+                if (in_array(strtolower((string) ($ver['status'] ?? '')), ['draf', 'draft'], true) && $verNormA === $normA) {
+                    return [
+                        'id'           => $cand['id'],
+                        'version_id'   => $ver['id'],
+                        'pertanyaan'   => $cand['pertanyaan'],
+                        'jawaban'      => $ver['jawaban'],
+                        'unit_nama'    => $cand['unit_nama'] ?? 'Direktorat Akademik',
+                        'status'       => 'Draf',
+                        'status_label' => 'Draf',
+                    ];
                 }
             }
-            $sumBest += $best;
         }
 
-        return $sumBest / count($qWordTrigrams);
+        return null;
     }
 
     /**
-     * @return array<string, bool>
+     * USE CASE 1 (INTERNAL): Ambil kandidat FAQ lintas status untuk deteksi duplikat Data Entry, Validator, & Import.
+     * Menyertakan tag dan alternatif pertanyaan (bila tabel tersedia) tanpa N+1 query.
      */
-    private function buildTrigrams(string $str): array
+    public function getCandidateFaqs(?string $excludeFaqId = null): Collection
     {
-        if ($str === '') {
-            return [];
-        }
+        $loadAll = function (): array {
+            $relations = [
+                'direktorat:id,nama',
+                'tags:id,nama',
+                'versions' => function ($q) {
+                    $q->select(['id', 'tFaqs_id', 'version_number', 'jawaban', 'status', 'is_latest', 'updated_at'])
+                      ->orderByDesc('version_number')
+                      ->orderByDesc('updated_at');
+                },
+            ];
 
-        $padded = '  ' . $str . '  ';
-        $len = mb_strlen($padded, 'UTF-8');
-        $trigrams = [];
+            $faqs = Faq::select(['id', 'tDirektorat_id', 'pertanyaan', 'updated_at'])
+                ->with($relations)
+                ->get();
 
-        for ($i = 0; $i <= $len - 3; $i++) {
-            $trigrams[mb_substr($padded, $i, 3, 'UTF-8')] = true;
-        }
+            $rows = [];
+            foreach ($faqs as $faq) {
+                $relevantVersion = $faq->versions->first();
+                $status = $relevantVersion ? (string) $relevantVersion->status : 'Draf';
+                $isTarget = in_array(strtolower($status), [
+                    'terbit', 'diterima', 'menunggu validasi', 'menunggu validasi unit', 'menunggu validasi admik',
+                    'draf', 'ditolak', 'active', 'approved', 'accepted', 'submitted', 'pending', 'draft', 'rejected',
+                ], true);
 
-        return $trigrams;
-    }
+                if (!$isTarget) {
+                    continue;
+                }
 
-    /**
-     * @return array<int, array<string, bool>>
-     */
-    private function buildWordTrigrams(string $normalizedText): array
-    {
-        if ($normalizedText === '') {
-            return [];
-        }
+                $tags = $faq->relationLoaded('tags')
+                    ? $faq->tags->pluck('nama')->map(fn ($t) => (string) $t)->values()->all()
+                    : [];
 
-        $out = [];
-        foreach (explode(' ', $normalizedText) as $w) {
-            if (
-                mb_strlen($w, 'UTF-8') >= 4 &&
-                !preg_match('/\d/', $w) &&
-                !in_array($w, self::LOW_WEIGHT_STOPWORDS, true) &&
-                !in_array($w, self::QUESTION_WORDS, true)
-            ) {
-                $out[] = $this->buildTrigrams($w);
+                $rows[] = [
+                    'id'               => (string) $faq->id,
+                    'pertanyaan'       => (string) $faq->pertanyaan,
+                    'jawaban'          => (string) ($relevantVersion?->jawaban ?? ''),
+                    'unit_id'          => (int) ($faq->tDirektorat_id ?: 1),
+                    'unit_nama'        => $faq->direktorat?->nama ?: 'Direktorat Akademik',
+                    'status'           => $status,
+                    'status_label'     => $this->formatStatusLabel($status),
+                    'version_id'       => $relevantVersion?->id ?? ($faq->id . '-V1'),
+                    'tags'             => $tags,
+                    'is_target_status' => true,
+                    'all_versions'     => $faq->versions->map(fn ($v) => [
+                        'id'           => (string) $v->id,
+                        'status'       => (string) $v->status,
+                        'status_label' => $this->formatStatusLabel((string) $v->status),
+                        'jawaban'      => (string) $v->jawaban,
+                        'norm_jawaban' => $this->normalizeRaw((string) $v->jawaban),
+                    ])->values()->all(),
+                ];
             }
+
+            return $rows;
+        };
+
+        try {
+            $sig = 'kms_sim_internal_v2:' . md5($this->getCorpusCacheSignature('internal'));
+            $allRows = Cache::remember($sig, 120, $loadAll);
+        } catch (Throwable $e) {
+            $allRows = $loadAll();
         }
 
-        return $out;
+        $collection = collect($allRows);
+        if ($excludeFaqId !== null && $excludeFaqId !== '') {
+            $collection = $collection->filter(fn (array $r) => $r['id'] !== $excludeFaqId)->values();
+        }
+
+        return $collection;
     }
 
     /**
-     * Hitung peringkat 1..N berdasarkan metrik tertentu (skor 0 diberi rank bawah N+1 agar tidak menyumbang RRF palsu).
-     *
-     * @param  array<int, array<string, float>>  $rawScores
-     * @return array<int, int>
+     * USE CASE 2 (PUBLIK): Ambil HANYA FAQ & versi yang benar-benar telah dipublikasikan (status = 'Terbit')
+     * untuk pencarian Mahasiswa dan Guest. Draf, Menunggu Validasi, Diterima (belum Terbit), Ditolak,
+     * serta versi lama yang sudah digantikan versi Terbit baru tidak pernah ikut dimuat.
      */
-    private function computeDenseRanks(array $rawScores, string $key): array
+    public function getPublishedCandidateFaqs(?int $direktoratId = null): Collection
     {
-        $n = count($rawScores);
-        $indexed = [];
-        foreach ($rawScores as $idx => $vals) {
-            $indexed[$idx] = $vals[$key] ?? 0.0;
+        $loadPublished = function (): array {
+            $relations = [
+                'direktorat:id,nama',
+                'tags:id,nama',
+                'versions' => function ($q) {
+                    $q->select(['id', 'tFaqs_id', 'tDaftarPustakas_id', 'version_number', 'jawaban', 'status', 'updated_at'])
+                      ->where('status', 'Terbit')
+                      ->orderByDesc('version_number')
+                      ->orderByDesc('updated_at');
+                },
+                'versions.daftarPustaka',
+            ];
+
+            $faqs = Faq::select(['id', 'tDirektorat_id', 'pertanyaan', 'updated_at'])
+                ->whereHas('versions', fn ($q) => $q->where('status', 'Terbit'))
+                ->with($relations)
+                ->get();
+
+            $rows = [];
+            foreach ($faqs as $faq) {
+                $publishedVersion = $faq->versions->first();
+                if (!$publishedVersion || strtolower((string) $publishedVersion->status) !== 'terbit') {
+                    continue;
+                }
+
+                $pustaka = $publishedVersion->daftarPustaka;
+                $tags = $faq->relationLoaded('tags')
+                    ? $faq->tags->pluck('nama')->map(fn ($t) => (string) $t)->values()->all()
+                    : [];
+
+                $rows[] = [
+                    'id'           => (string) $faq->id,
+                    'pertanyaan'   => (string) $faq->pertanyaan,
+                    'jawaban'      => (string) $publishedVersion->jawaban,
+                    'unit_id'      => (int) ($faq->tDirektorat_id ?: 1),
+                    'unit_nama'    => $faq->direktorat?->nama ?: 'Direktorat Akademik',
+                    'status'       => 'Terbit',
+                    'status_label' => 'Terbit',
+                    'version_id'   => (string) $publishedVersion->id,
+                    'version_num'  => (int) ($publishedVersion->version_number ?: 1),
+                    'tags'         => $tags,
+                    'source_label' => $pustaka ? ($pustaka->judul_tampil ?: $pustaka->link) : null,
+                    'source_url'   => ($pustaka && $pustaka->resolved_url !== '') ? $pustaka->resolved_url : null,
+                ];
+            }
+
+            return $rows;
+        };
+
+        try {
+            $sig = 'kms_sim_published_v2:' . md5($this->getCorpusCacheSignature('published'));
+            $rows = Cache::remember($sig, 120, $loadPublished);
+        } catch (Throwable $e) {
+            $rows = $loadPublished();
         }
 
-        arsort($indexed, SORT_NUMERIC);
-        $ranks = [];
-        $pos = 1;
-        foreach ($indexed as $idx => $val) {
-            $ranks[$idx] = $val > 0.0001 ? $pos : ($n + 20);
-            $pos++;
+        $collection = collect($rows);
+        if ($direktoratId !== null && $direktoratId > 0) {
+            $collection = $collection->filter(fn (array $r) => (int) $r['unit_id'] === $direktoratId)->values();
         }
 
-        return $ranks;
+        return $collection;
+    }
+
+    /**
+     * Signature ringan berbasis timestamp & jumlah baris untuk invalidasi otomatis cache kandidat
+     * begitu ada FAQ/versi yang ditambah, diubah, diterbitkan, atau dicabut.
+     */
+    private function getCorpusCacheSignature(string $scope): string
+    {
+        try {
+            $faqAgg = DB::table('tfaqs')
+                ->selectRaw('COUNT(*) as cnt, MAX(updated_at) as max_u')
+                ->first();
+            $verAgg = DB::table('tfaqsversion')
+                ->selectRaw('COUNT(*) as cnt, MAX(updated_at) as max_u')
+                ->first();
+            $tagCnt = Schema::hasTable('tdetail_faqs') ? DB::table('tdetail_faqs')->count() : 0;
+
+            return implode(':', [
+                $scope,
+                (int) ($faqAgg->cnt ?? 0),
+                (string) ($faqAgg->max_u ?? '0'),
+                (int) ($verAgg->cnt ?? 0),
+                (string) ($verAgg->max_u ?? '0'),
+                $tagCnt,
+            ]);
+        } catch (Throwable $e) {
+            return $scope . ':nocache:' . microtime(true);
+        }
+    }
+
+    public function formatStatusLabel(string $rawStatus): string
+    {
+        $st = strtolower(trim($rawStatus));
+        if (in_array($st, ['active', 'terbit', 'publish'], true)) {
+            return 'Terbit';
+        }
+        if (in_array($st, ['approved', 'accepted', 'disetujui', 'diterima'], true)) {
+            return 'Diterima';
+        }
+        if ($st === 'menunggu validasi unit') {
+            return 'Menunggu Validasi Unit';
+        }
+        if (in_array($st, ['submitted', 'pending', 'menunggu validasi', 'menunggu validasi admik'], true)) {
+            return 'Menunggu Validasi Admik';
+        }
+        if (in_array($st, ['rejected', 'ditolak'], true)) {
+            return 'Ditolak';
+        }
+        if (in_array($st, ['draft', 'draf'], true)) {
+            return 'Draf';
+        }
+
+        return ucfirst($rawStatus ?: 'Draf');
     }
 
     // =========================================================================
-    // KELOMPOK 7: BASELINE METODE LAMA (KHUSUS PERBANDINGAN BENCHMARK)
-    // Tidak dipakai di trafik produksi; hanya untuk mengukur peningkatan akurasi.
+    // BASELINE METODE LAMA (KHUSUS PERBANDINGAN BENCHMARK)
+    // Dipertahankan hanya sebagai pembanding evaluasi algoritma; tidak dipakai default.
     // =========================================================================
 
     /**

@@ -952,6 +952,9 @@
     // Mesin pencarian publik tersinkronisasi penuh dengan App\Services\FaqSimilarityService:
     // - Proteksi negasi, modalitas, aspek waktu, batas kuantitas, angka, & kode akademik
     // - Okapi BM25 multi-field (TF utuh) + Character/Word Trigram + Reciprocal Rank Fusion (RRF) + Abstention
+    
+    // modul similiarty service akan dihubungkan ke var SIM_LEXICON, tujuannya ketika mahasiswa mengetik
+    // browser akan secara otomatis akan menghitung kemiripan lewat javascript (rumus php dicopy ke javascript)
     const SIM_LEXICON = @json(\App\Services\FaqSimilarityService::clientLexicon());
     const SIM_INFORMAL = SIM_LEXICON.informal_map || {};
     const SIM_ABBREV = SIM_LEXICON.abbreviations || {};
