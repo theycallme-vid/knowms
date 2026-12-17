@@ -61,7 +61,8 @@ class FaqController extends Controller
 
         $ownDirId         = Auth::user()?->getEffectiveDirektoratId() ?? 1;
         $unitName         = Auth::user()?->getUnitName() ?? 'Direktorat Akademik';
-        $scope            = $request->input('scope') === 'publik' ? 'publik' : 'unit';
+        $isPusatDe        = Auth::user()?->isPusat() ?? true;
+        $scope            = ($isPusatDe && $request->input('scope') === 'publik') ? 'publik' : 'unit';
         $selectedUnitId   = ($scope === 'publik' && $request->filled('unit_id') && $request->unit_id !== 'all' && $request->unit_id !== 'Semua')
             ? (int) $request->unit_id
             : null;
@@ -209,6 +210,7 @@ class FaqController extends Controller
             'scope',
             'ownDirId',
             'unitName',
+            'isPusatDe',
             'totalFaq',
             'totalAktif',
             'totalApproved',
