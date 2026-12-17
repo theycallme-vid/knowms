@@ -51,7 +51,8 @@
                     role="tab"
                     aria-selected="false"
                     onclick="enterAsGuest()"
-                >
+                > <!-- Masuk ke function enterAsGuest(), lalu akan dilempar ke id (portalGuestForm)-->
+                    
                     <i class="bi bi-globe2"></i>
                     <span>Umum</span>
                 </button>
@@ -93,8 +94,9 @@
                     type="button"
                     id="btnToggleCamera"
                     class="btn-portal-maroon mt-3"
-                    onclick="toggleCamera()"
-                >
+                    onclick="toggleCamera()" 
+                > <!-- onclick Auto Aktif -->
+                
                     <i class="bi bi-camera" id="btnCameraIcon"></i>
                     <span id="btnCameraLabel">Aktifkan Kamera</span>
                 </button>
@@ -103,6 +105,22 @@
             <div class="portal-divider">
                 <span>atau input NRP</span>
             </div>
+
+            <!-- 
+                Alur Scan QR KTM & Aktifkan Kamera
+                1. Saat tombol aktifkankamera diklik, browser akan minta izin akses kamera lewat web API
+                    (stream = await navigator.mediaDevices.getUserMedia)
+                2. Setelah nyala, kamera ditampilkan, dan teks tombol berubah "Matikan Kamera", lalu pemindaian QR dgn
+                    (requestAnimationFrame(scanQrFrame))
+                3. Membaca QR tiap Frame
+                    (scanQrFrame())
+                4. Saat QR terbaca, kamera langsung dimatikan, dan mengambil 9digit NRP dari hasil QR
+                    (handleQrDetected())
+                5. lalu hasil nrpValue dikirimkan ke route portal.session
+                    portalNrpForm.submit()
+                6. 
+            -->
+
 
             <!-- INPUT NRP -->
             <div id="paneNrp">
@@ -114,7 +132,8 @@
                 @endif
 
                 <form id="portalNrpForm" action="{{ route('portal.session') }}" method="POST" novalidate>
-                    @csrf
+                <!-- Masuk routes name (portal.session), lalu ke ke Portal Controller, lalu cari method store (terdapat percabangan jika ada NRP maka ke FAQ Mahasiswa, jika tidak maka ke Guest) -->    
+                @csrf
                     <label for="nrpInput" class="portal-label">
                         Nomor Registrasi Pokok (NRP)
                     </label>
@@ -157,10 +176,14 @@
                 </form>
             </div>
 
+
             <!-- Form Tersembunyi untuk Otomatis Masuk ke Tampilan Guest -->
             <form id="portalGuestForm" action="{{ route('portal.session') }}" method="POST" class="d-none">
                 @csrf
             </form>
+            <!-- Masuk routes name (portal.session), lalu ke ke Portal Controller, lalu cari method store (terdapat percabangan jika ada NRP maka ke FAQ Mahasiswa, jika tidak maka ke Guest) -->
+
+
 
             <footer class="portal-footer">
                 &copy; {{ date('Y') }} KMS &middot; Layanan Informasi Akademik
@@ -317,6 +340,7 @@
         btnCameraLabel.textContent = 'Aktifkan Kamera';
     }
 
+    // Untuk mengganti bagian kamera depan/belakang
     async function switchCameraFacing() {
         if (!isCameraActive) return;
         currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
@@ -347,6 +371,7 @@
         scanAnimationFrame = requestAnimationFrame(scanQrFrame);
     }
 
+    // Memecah NRP ke beberapa bagian sesuai identitas masing2
     function validateNrpValue(nrp) {
         if (!/^\d{9}$/.test(nrp)) {
             return {
@@ -402,6 +427,7 @@
         nrpInput?.classList.remove('is-invalid-nrp');
     }
 
+    // Membatasi maksimal 9 digit NRP, jika lebih auto kehapus karakternya
     function syncNrpState() {
         const cleaned = (nrpInput.value || '').replace(/\D/g, '').slice(0, 9);
         if (nrpInput.value !== cleaned) {
@@ -427,6 +453,8 @@
         }
     }
 
+
+    // Membaca hasil QR Code lalu menerjemahkan menjadi  string NRP, lalu dipecah
     function handleQrDetected(qrValue) {
         stopCamera();
 
@@ -446,6 +474,7 @@
             'success'
         );
 
+        // hasi nrpInput.value dikirimkanportal.session 
         if (portalNrpForm) {
             portalNrpForm.submit();
         }

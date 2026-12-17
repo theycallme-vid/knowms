@@ -18,9 +18,6 @@ use Throwable;
 class PortalController extends Controller
 {
     /**
-     * =========================================================================
-     * TEMPLATE DAFTAR KODE FAKULTAS (2 DIGIT DEPAN NRP)
-     * =========================================================================
      * Silakan tambahkan atau sesuaikan kode 2 karakter depan NRP beserta
      * nama fakultasnya pada daftar di bawah ini.
      */
@@ -171,6 +168,8 @@ class PortalController extends Controller
             $tahunAngkatan = $parsed['tahun_angkatan'];
             $semester      = $parsed['semester'];
 
+
+            // Jika $kodeFakultas tidak ada diDaftar Fakultas maka NRP tidak terdaftar
             if (!array_key_exists($kodeFakultas, self::FAKULTAS_MAP)) {
                 return redirect()
                     ->route('portal')
