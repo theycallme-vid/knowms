@@ -749,17 +749,28 @@ class WorkflowAndAuditFixesTest extends TestCase
             ->assertSessionHas('error');
         $this->assertDatabaseHas('tdirektorat', ['id' => 1, 'is_active' => 1]);
 
-        // 3. Data Entry scope=publik hanya memuat versi Terbit (bukan versi Ditolak unit lain)
+        // 3. Data Entry Admik (Pusat) scope=publik hanya memuat versi Terbit (bukan versi Ditolak);
+        //    Data Entry Unit dibatasi ke scope unit dan tidak boleh melihat FAQ Pusat via scope=publik maupun endpoint detail JSON.
         Faq::create(['id' => 'FAQ-0021', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'FAQ Pusat Publik']);
         FaqVersion::create(['id' => 'FAQ-0021-V1', 'tFaqs_id' => 'FAQ-0021', 'jawaban' => '<p>Live V1</p>', 'status' => 'Terbit', 'is_latest' => false]);
         FaqVersion::create(['id' => 'FAQ-0021-V2', 'tFaqs_id' => 'FAQ-0021', 'jawaban' => '<p>Revisi Ditolak V2</p>', 'status' => 'Ditolak', 'is_latest' => true]);
 
-        $resp = $this->actingAs($this->dataEntryUnit)
+        $respPusat = $this->actingAs($this->dataEntryPusat)
             ->get(route('dataentry.daftarFAQ', ['scope' => 'publik']))
             ->assertOk();
-        $loadedPubFaq = $resp->viewData('faqs')->firstWhere('id', 'FAQ-0021');
+        $loadedPubFaq = $respPusat->viewData('faqs')->firstWhere('id', 'FAQ-0021');
         $this->assertNotNull($loadedPubFaq);
         $this->assertSame(['Terbit'], $loadedPubFaq->versions->pluck('status')->all());
+
+        $respUnit = $this->actingAs($this->dataEntryUnit)
+            ->get(route('dataentry.daftarFAQ', ['scope' => 'publik']))
+            ->assertOk();
+        $this->assertNull($respUnit->viewData('faqs')->firstWhere('id', 'FAQ-0021'));
+        $this->assertSame('unit', $respUnit->viewData('scope'));
+
+        $this->actingAs($this->dataEntryUnit)
+            ->getJson(route('dataentry.faq.show', 'FAQ-0021'))
+            ->assertForbidden();
 
         // 4. Akun staf dinonaktifkan -> abort 403 dan langsung logout
         $this->dataEntryUnit->update(['is_active' => false]);
@@ -767,5 +778,105 @@ class WorkflowAndAuditFixesTest extends TestCase
             ->get(route('dataentry.daftarFAQ'))
             ->assertForbidden();
         $this->assertGuest();
+    }
+
+    public function test_data_entry_excel_import_flow_preview_update_and_uncheck_all_guards(): void
+    {
+        Tag::create(['nama' => 'Cuti Akademik', 'tDirektorat_id' => 1]);
+        Tag::create(['nama' => 'Beasiswa', 'tDirektorat_id' => 1]);
+
+        Faq::create(['id' => 'FAQ-0030', 'id_dataentry' => $this->dataEntryPusat->id, 'tDirektorat_id' => 1, 'pertanyaan' => 'Bagaimana prosedur pengajuan cuti akademik?']);
+        FaqVersion::create(['id' => 'FAQ-0030-V1', 'tFaqs_id' => 'FAQ-0030', 'jawaban' => '<p>Lewat portal.</p>', 'status' => 'Terbit', 'is_latest' => true]);
+
+        // 1. Generate & upload file .xlsx asli melalui endpoint uploadExcel
+        $xlsxPath = \App\Services\FileImportParser::generateXlsx(
+            ['No', 'Pertanyaan', 'Jawaban', 'Kata Kunci'],
+            [
+                ['1', 'Bagaimana cara mengajukan beasiswa kampus?', 'Isi formulir beasiswa di portal.', 'besiswa'],
+                ['2', 'Bagaimana cara mengajukan beasiswa kampus?', 'Duplikat di file yang sama.', 'Beasiswa'],
+                ['3', 'Syarat pindah prodi?', '   ', 'Beasiswa'],
+            ],
+            'Template FAQ'
+        );
+
+        try {
+            $upload = new UploadedFile(
+                $xlsxPath,
+                'import_faq.xlsx',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                null,
+                true
+            );
+
+            $this->actingAs($this->dataEntryUnit)
+                ->post(route('dataentry.uploadExcel'), ['file_faq' => $upload])
+                ->assertRedirect(route('dataentry.pratinjau'))
+                ->assertSessionHas('success');
+        } finally {
+            @unlink($xlsxPath);
+        }
+
+        $items = session('uploaded_faqs', []);
+        $this->assertCount(3, $items);
+        $this->assertSame(['Beasiswa'], $items[0]['tags']); // fuzzy match 'besiswa' -> 'Beasiswa'
+        $this->assertSame('ready', $items[0]['status']);
+        $this->assertSame($items[0]['id'], $items[1]['in_file_duplicate']);
+        $this->assertSame('incomplete', $items[2]['status']);
+
+        // 2. Edit baris kedua agar tidak lagi duplikat & menyerupai FAQ-0030 (cek threshold 30% & update in_file_duplicate)
+        $secondKey = $items[1]['row_key'];
+        $updateResp = $this->actingAs($this->dataEntryUnit)
+            ->postJson(route('dataentry.pratinjau.updateItem'), [
+                'id'         => $secondKey,
+                'pertanyaan' => 'Bagaimana prosedur cuti kuliah?',
+                'jawaban'    => 'Ajukan ke dosen wali.',
+                'tags'       => 'cuti',
+            ])
+            ->assertOk()
+            ->json();
+
+        $this->assertSame('success', $updateResp['status']);
+        $this->assertNull($updateResp['item']['in_file_duplicate']);
+        $this->assertSame(['Cuti Akademik'], $updateResp['item']['tags']);
+        $this->assertNotEmpty($updateResp['item']['similar_candidates']);
+
+        // 3. Submit baris pertama saja sebagai pengajuan -> status Menunggu Validasi Unit & sisa 2 di session
+        $this->actingAs($this->dataEntryUnit)
+            ->post(route('dataentry.pratinjau.submit'), [
+                'action'       => 'submit',
+                'selected_ids' => [$items[0]['row_key']],
+            ])
+            ->assertRedirect(route('dataentry.daftarFAQ'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('tfaqs', [
+            'id'             => $items[0]['id'],
+            'tDirektorat_id' => $this->dataEntryUnit->tDirektorat_id,
+        ]);
+        $this->assertDatabaseHas('tfaqsversion', [
+            'tFaqs_id' => $items[0]['id'],
+            'status'   => 'Menunggu Validasi Unit',
+        ]);
+        $this->assertCount(2, session('uploaded_faqs', []));
+
+        // 4. Uncheck semua pada saveImport Kata Kunci & Sumber Pustaka -> ditolak, tidak menyimpan apa pun
+        $tagCountBefore = Tag::count();
+        $this->actingAs($this->dataEntryUnit)
+            ->withSession(['uploaded_keywords' => ['Magang', 'KP'], 'uploaded_keywords_file' => 'kw.xlsx'])
+            ->post(route('dataentry.katakunci.saveImport'), [])
+            ->assertRedirect(route('dataentry.katakunci'))
+            ->assertSessionHas('error');
+        $this->assertSame($tagCountBefore, Tag::count());
+
+        $pustakaCountBefore = DaftarPustaka::count();
+        $this->actingAs($this->dataEntryUnit)
+            ->withSession([
+                'uploaded_sources'      => [['judul' => 'Pedoman', 'link' => 'https://example.com', 'is_valid' => true]],
+                'uploaded_sources_file' => 'src.xlsx',
+            ])
+            ->post(route('dataentry.sumberpustaka.saveImport'), [])
+            ->assertRedirect(route('dataentry.sumberpustaka'))
+            ->assertSessionHas('error');
+        $this->assertSame($pustakaCountBefore, DaftarPustaka::count());
     }
 }

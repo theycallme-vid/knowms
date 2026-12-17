@@ -372,28 +372,31 @@
             <div class="table-card">
 
                 @php
-                    $activeScope = ($scope ?? 'unit') === 'publik' ? 'publik' : 'unit';
+                    $isPusatDataEntry = isset($isPusatDe) ? (bool) $isPusatDe : (auth()->user()?->isPusat() ?? true);
+                    $activeScope = ($isPusatDataEntry && ($scope ?? 'unit') === 'publik') ? 'publik' : 'unit';
                     $displayUnitName = $unitName ?? (auth()->user()?->getUnitName() ?: 'Direktorat Akademik');
                 @endphp
 
-                <!-- Card Header Title + Scope Tabs -->
+                <!-- Card Header Title + Scope Tabs (Khusus Data Entry Admik) -->
                 <div class="table-card-header">
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <h2 class="fw-bold fs-15 text-dark mb-0">
                             {{ $activeScope === 'publik' ? 'FAQ Terbit Seluruh Unit (Read-Only)' : 'Daftar FAQ · ' . $displayUnitName }}
                         </h2>
-                        <div class="kms-scope-tabs">
-                            <a href="{{ route('dataentry.daftarFAQ', ['scope' => 'unit']) }}"
-                               class="kms-scope-tab {{ $activeScope === 'unit' ? 'active' : '' }}">
-                                <i class="bi bi-building"></i>
-                                <span>FAQ Unit</span>
-                            </a>
-                            <a href="{{ route('dataentry.daftarFAQ', ['scope' => 'publik']) }}"
-                               class="kms-scope-tab {{ $activeScope === 'publik' ? 'active' : '' }}">
-                                <i class="bi bi-globe2"></i>
-                                <span>Seluruh FAQ</span>
-                            </a>
-                        </div>
+                        @if($isPusatDataEntry)
+                            <div class="kms-scope-tabs">
+                                <a href="{{ route('dataentry.daftarFAQ', ['scope' => 'unit']) }}"
+                                   class="kms-scope-tab {{ $activeScope === 'unit' ? 'active' : '' }}">
+                                    <i class="bi bi-building"></i>
+                                    <span>FAQ Unit</span>
+                                </a>
+                                <a href="{{ route('dataentry.daftarFAQ', ['scope' => 'publik']) }}"
+                                   class="kms-scope-tab {{ $activeScope === 'publik' ? 'active' : '' }}">
+                                    <i class="bi bi-globe2"></i>
+                                    <span>Seluruh FAQ</span>
+                                </a>
+                            </div>
+                        @endif
                     </div>
                 </div>
 
